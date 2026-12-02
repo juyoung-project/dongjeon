@@ -20,13 +20,13 @@ public class LoginAttemptService {
     private final UserRepository userRepository;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void recordFailure(Long userId) {
+    public void recordFailure(Integer userId) {
         userRepository.findById(userId)
                 .ifPresent(user -> user.recordLoginFailure(LocalDateTime.now(), MAX_FAILURES, LOCK_MINUTES));
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void recordSuccess(Long userId) {
-        userRepository.findById(userId).ifPresent(User::recordLoginSuccess);
+    public void recordSuccess(Integer userId) {
+        userRepository.findById(userId).ifPresent(user -> user.recordLoginSuccess(LocalDateTime.now()));
     }
 }

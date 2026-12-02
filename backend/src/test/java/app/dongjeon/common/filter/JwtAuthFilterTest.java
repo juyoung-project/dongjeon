@@ -31,7 +31,7 @@ class JwtAuthFilterTest {
 
     // 테스트 전용 서명 키(실제 설정값과 무관)
     private static final String TEST_SECRET = Base64.getEncoder().encodeToString(new byte[32]);
-    private static final Long USER_ID = 2L;
+    private static final Integer USER_ID = 2;
 
     @Mock
     private UserRepository userRepository;

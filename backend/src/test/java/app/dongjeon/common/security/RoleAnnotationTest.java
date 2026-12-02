@@ -66,7 +66,7 @@ class RoleAnnotationTest {
     }
 
     private void loginAs(UserRole role) {
-        UserPrincipal principal = new UserPrincipal(1L, role);
+        UserPrincipal principal = new UserPrincipal(1, role);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                 principal, null, List.of(new SimpleGrantedAuthority(principal.authority()))));
     }

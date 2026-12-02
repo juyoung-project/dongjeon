@@ -27,6 +27,10 @@ public class User extends BaseEntity {
     @Column
     private String name;
 
+    // 숫자만 저장한다 (01012345678).
+    @Column
+    private String phone;
+
     @Column
     @Enumerated(EnumType.STRING)
     private UserRole role;
@@ -41,6 +45,9 @@ public class User extends BaseEntity {
 
     @Column(name = "locked_until")
     private LocalDateTime lockedUntil;
+
+    @Column(name = "last_login_at")
+    private LocalDateTime lastLoginAt;
 
     @Builder
     public User(String email, String password, String name) {
@@ -80,9 +87,10 @@ public class User extends BaseEntity {
         }
     }
 
-    public void recordLoginSuccess() {
+    public void recordLoginSuccess(LocalDateTime now) {
         failedLoginCount = 0;
         lockedUntil = null;
+        lastLoginAt = now;
     }
 
 }

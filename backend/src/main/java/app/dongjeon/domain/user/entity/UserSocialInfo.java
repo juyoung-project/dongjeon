@@ -12,8 +12,8 @@ import static lombok.AccessLevel.PROTECTED;
 @Entity
 @Getter
 @NoArgsConstructor(access = PROTECTED)
-@Table(name = "social_accounts")
-public class SocialAccount extends BaseEntity {
+@Table(name = "user_social_info")
+public class UserSocialInfo extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
@@ -27,7 +27,7 @@ public class SocialAccount extends BaseEntity {
     private String providerUserId;
 
     @Builder
-    public SocialAccount(User user, SocialProvider provider, String providerUserId) {
+    public UserSocialInfo(User user, SocialProvider provider, String providerUserId) {
         this.user = user;
         this.provider = provider;
         this.providerUserId = providerUserId;

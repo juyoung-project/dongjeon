@@ -2,31 +2,34 @@ package app.dongjeon.auth.oauth2;
 
 import app.dongjeon.common.exception.ApiException;
 import app.dongjeon.common.exception.ErrorType;
-import app.dongjeon.domain.user.entity.SocialAccount;
+import app.dongjeon.domain.user.entity.UserSocialInfo;
 import app.dongjeon.domain.user.entity.User;
 import app.dongjeon.domain.user.entity.UserStatus;
-import app.dongjeon.domain.user.repository.SocialAccountRepository;
+import app.dongjeon.domain.user.repository.UserSocialInfoRepository;
 import app.dongjeon.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+
 @Service
 @RequiredArgsConstructor
 public class SocialLoginService {
 
-    private final SocialAccountRepository socialAccountRepository;
+    private final UserSocialInfoRepository userSocialInfoRepository;
     private final UserRepository userRepository;
 
     // 연결된 소셜 계정이 있으면 그 사용자로, 없으면 USER 로 새로 가입시킨다.
     @Transactional
     public User loginOrRegister(OAuth2UserInfo info) {
-        User user = socialAccountRepository.findByProviderAndProviderUserId(info.provider(), info.providerUserId())
-                .map(SocialAccount::getUser)
+        User user = userSocialInfoRepository.findByProviderAndProviderUserId(info.provider(), info.providerUserId())
+                .map(UserSocialInfo::getUser)
                 .orElseGet(() -> register(info));
         if (user.getStatus() != UserStatus.ACTIVE) {
             throw new ApiException(ErrorType.USER_SUSPENDED);
         }
+        user.recordLoginSuccess(LocalDateTime.now());
         return user;
     }
 
@@ -35,7 +38,7 @@ public class SocialLoginService {
     private User register(OAuth2UserInfo info) {
         String email = info.email() != null && !userRepository.existsByEmail(info.email()) ? info.email() : null;
         User user = userRepository.save(User.builder().email(email).name(info.name()).build());
-        socialAccountRepository.save(SocialAccount.builder()
+        userSocialInfoRepository.save(UserSocialInfo.builder()
                 .user(user)
                 .provider(info.provider())
                 .providerUserId(info.providerUserId())

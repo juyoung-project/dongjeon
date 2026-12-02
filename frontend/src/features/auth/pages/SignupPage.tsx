@@ -15,8 +15,12 @@ import { ROUTES } from "@/lib/constants";
 
 const schema = z
   .object({
-    name: z.string().min(1, "이름을 입력해주세요."),
-    email: z.string().email("올바른 이메일을 입력해주세요."),
+    // 길이 제한은 서버 규칙(SignUpRequest)과 같다.
+    name: z.string().min(1, "이름을 입력해주세요.").max(10, "이름은 10자 이하여야 합니다."),
+    email: z
+      .string()
+      .email("올바른 이메일을 입력해주세요.")
+      .max(50, "이메일은 50자 이하여야 합니다."),
     // 서버 규칙(SignUpRequest)과 같다: 8~64자, 영문과 숫자 포함
     password: z
       .string()

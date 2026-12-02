@@ -30,9 +30,10 @@ class LoginLockTest {
     void successResetsCount() {
         User user = User.builder().email("a@example.com").name("가").build();
         user.recordLoginFailure(now, 5, 10);
-        user.recordLoginSuccess();
+        user.recordLoginSuccess(now);
 
         assertThat(user.getFailedLoginCount()).isZero();
         assertThat(user.getLockedUntil()).isNull();
+        assertThat(user.getLastLoginAt()).isEqualTo(now);
     }
 }

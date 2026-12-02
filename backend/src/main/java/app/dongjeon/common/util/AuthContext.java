@@ -12,7 +12,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class AuthContext {
 
-    public static Long getUserId () {
+    public static Integer getUserId () {
         return getUserPrincipal().userId();
     }
 

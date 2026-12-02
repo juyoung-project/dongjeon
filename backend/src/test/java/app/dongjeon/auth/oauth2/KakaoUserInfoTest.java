@@ -43,6 +43,18 @@ class KakaoUserInfoTest {
         assertThat(info.name()).isEqualTo("카카오 사용자");
     }
 
+    // users.name 은 VARCHAR(10) 이라 긴 닉네임은 앞 10글자만 쓴다. 이모지도 한 글자로 센다.
+    @Test
+    void longNickname_cutToTenCharacters() {
+        OAuth2UserInfo info = KakaoUserInfo.from(Map.of("id", 1L,
+                "kakao_account", Map.of("profile", Map.of("nickname", "가나다라마바사아자차카타"))));
+        OAuth2UserInfo emoji = KakaoUserInfo.from(Map.of("id", 1L,
+                "kakao_account", Map.of("profile", Map.of("nickname", "😀😀😀😀😀😀😀😀😀😀😀"))));
+
+        assertThat(info.name()).isEqualTo("가나다라마바사아자차");
+        assertThat(emoji.name()).isEqualTo("😀😀😀😀😀😀😀😀😀😀");
+    }
+
     // 다른 카카오계정에 쓰여 만료됐거나 인증되지 않은 이메일은 쓰지 않는다.
     @Test
     void emailNotValidOrNotVerified() {

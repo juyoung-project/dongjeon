@@ -59,10 +59,10 @@ class SecurityConfigTest {
     @Test
     void authenticatedApi_ok() throws Exception {
         User user = User.builder().name("홍길동").build();
-        when(userRepository.findByIdAndStatus(1L, UserStatus.ACTIVE)).thenReturn(Optional.of(user));
-        when(userService.getMe()).thenReturn(new UserMeResponse(1L, "홍길동", null, UserRole.USER));
+        when(userRepository.findByIdAndStatus(1, UserStatus.ACTIVE)).thenReturn(Optional.of(user));
+        when(userService.getMe()).thenReturn(new UserMeResponse(1, "홍길동", null, UserRole.USER));
 
-        mockMvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + jwtProvider.generateToken(1L)))
+        mockMvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + jwtProvider.generateToken(1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.role").value("USER"));
     }
@@ -77,9 +77,9 @@ class SecurityConfigTest {
     @Test
     void adminPath_userRole_403() throws Exception {
         User user = User.builder().name("홍길동").build();
-        when(userRepository.findByIdAndStatus(1L, UserStatus.ACTIVE)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdAndStatus(1, UserStatus.ACTIVE)).thenReturn(Optional.of(user));
 
-        mockMvc.perform(get("/api/v1/admin/anything").header("Authorization", "Bearer " + jwtProvider.generateToken(1L)))
+        mockMvc.perform(get("/api/v1/admin/anything").header("Authorization", "Bearer " + jwtProvider.generateToken(1)))
                 .andExpect(status().isForbidden());
     }
 }

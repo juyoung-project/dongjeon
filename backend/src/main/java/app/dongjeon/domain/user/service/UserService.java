@@ -47,7 +47,7 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public User findById(Long id) {
+    public User findById(Integer id) {
         return userRepository.findById(id).orElseThrow(()->new ApiException(ErrorType.USER_NOT_FOUND));
     }
 }

@@ -39,7 +39,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             if (jwtProvider.validateToken(token) ) {
 
                 Claims claims = jwtProvider.parseClaims(token);
-                Long userId = jwtProvider.getUserId(claims);
+                Integer userId = jwtProvider.getUserId(claims);
 
                 // 토큰은 24시간 유효하므로 역할 변경·정지가 바로 반영되도록 요청마다 현재 사용자를 확인한다.
                 // 활성 사용자가 아니면 인증하지 않아 401 이 된다.

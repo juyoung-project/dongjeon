@@ -65,8 +65,8 @@ public class GlobalException {
     // 사용자가 입력을 고치면 해결되는 중복은 이유를 알려주는 409 로 바꾼다. 나머지는 서버 결함으로 보고 500 으로 답한다.
     // 제약 이름은 schema.sql 의 UNIQUE KEY 이름과 같아야 한다.
     static final Map<String, String> DUPLICATE_MESSAGES = Map.of(
-            "uk_users_email", "이미 가입된 이메일입니다.",
-            "uk_social_accounts_provider_user", "이미 연결된 소셜 계정입니다."
+            "uq_users_email", "이미 가입된 이메일입니다.",
+            "uq_user_social_info_provider", "이미 연결된 소셜 계정입니다."
     );
 
     // DB 제약조건 위반

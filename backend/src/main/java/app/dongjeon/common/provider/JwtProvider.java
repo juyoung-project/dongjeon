@@ -22,7 +22,7 @@ public class JwtProvider {
         this.expiration = expiration;
     }
 
-    public String generateToken(Long userId) {
+    public String generateToken(Integer userId) {
         return Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim("userId", userId)
@@ -54,8 +54,8 @@ public class JwtProvider {
         }
     }
 
-    public Long getUserId(Claims claims) {
-        return claims.get("userId", Long.class);
+    public Integer getUserId(Claims claims) {
+        return claims.get("userId", Integer.class);
     }
 
 }

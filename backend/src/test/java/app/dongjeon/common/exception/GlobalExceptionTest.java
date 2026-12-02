@@ -20,12 +20,23 @@ class GlobalExceptionTest {
     @Test
     void knownDuplicate_conflictWithReason() {
         DataIntegrityViolationException e = new DataIntegrityViolationException("could not execute statement",
-                new SQLIntegrityConstraintViolationException("Duplicate entry 'a@b.c' for key 'users.uk_users_email'"));
+                new SQLIntegrityConstraintViolationException("Duplicate entry 'a@b.c' for key 'users.uq_users_email'"));
 
         ResponseEntity<ApiResponse<Void>> response = globalException.handleDataIntegrity(e);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody().getMessage()).isEqualTo("이미 가입된 이메일입니다.");
+    }
+
+    @Test
+    void socialLinkDuplicate_conflictWithReason() {
+        DataIntegrityViolationException e = new DataIntegrityViolationException("could not execute statement",
+                new SQLIntegrityConstraintViolationException("Duplicate entry 'KAKAO-1' for key 'user_social_info.uq_user_social_info_provider'"));
+
+        ResponseEntity<ApiResponse<Void>> response = globalException.handleDataIntegrity(e);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody().getMessage()).isEqualTo("이미 연결된 소셜 계정입니다.");
     }
 
     @Test

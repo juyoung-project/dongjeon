@@ -67,7 +67,7 @@ class AuthServiceTest {
         user.changeRole(UserRole.MERCHANT);
         when(userService.findByEmail("a@example.com")).thenReturn(user);
         when(passwordEncoder.matches("pw123456", "encoded")).thenReturn(true);
-        when(jwtProvider.generateToken(7L)).thenReturn("jwt");
+        when(jwtProvider.generateToken(7)).thenReturn("jwt");
 
         SignInResponse response = authService.signIn(new SignInRequest("a@example.com", "pw123456"));
 
@@ -88,7 +88,7 @@ class AuthServiceTest {
 
     private User user(String password) {
         User user = User.builder().email("a@example.com").password(password).name("가").build();
-        ReflectionTestUtils.setField(user, "id", 7L);
+        ReflectionTestUtils.setField(user, "id", 7);
         return user;
     }
 }

@@ -45,7 +45,7 @@ class OAuth2LoginSuccessHandlerTest {
     @Test
     void success_redirectsWithTokenInFragment() throws Exception {
         User user = User.builder().name("홍길동").build();
-        ReflectionTestUtils.setField(user, "id", 5L);
+        ReflectionTestUtils.setField(user, "id", 5);
         when(socialLoginService.loginOrRegister(any())).thenReturn(user);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -54,7 +54,7 @@ class OAuth2LoginSuccessHandlerTest {
         String location = response.getRedirectedUrl();
         assertThat(location).startsWith(FRONTEND_URL + "/oauth/callback#token=");
         String token = location.substring(location.indexOf("#token=") + "#token=".length());
-        assertThat(jwtProvider.getUserId(jwtProvider.parseClaims(token))).isEqualTo(5L);
+        assertThat(jwtProvider.getUserId(jwtProvider.parseClaims(token))).isEqualTo(5);
     }
 
     @Test
