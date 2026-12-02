@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: dongjeon
+  profiles:
+    active: local
+
+server:
+  port: 8078

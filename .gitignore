@@ -1,0 +1,72 @@
+HELP.md
+.gradle
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+bin/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+out/
+!**/src/main/**/out/
+!**/src/test/**/out/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+### VS Code ###
+.vscode/
+
+### Spring profile-specific config (may contain secrets: db creds, api keys, etc.) ###
+### base application.yml/yaml stays tracked, everything else (local/dev/prod/...) does not ###
+application-*.yml
+application-*.yaml
+!application-*.yml.example
+!application-*.yaml.example
+
+### Environment files ###
+.env
+.env.*
+!.env.example
+
+### Node / Frontend ###
+node_modules/
+frontend/dist/
+frontend/build/
+frontend/.next/
+frontend/.nuxt/
+frontend/.output/
+frontend/.turbo/
+frontend/coverage/
+
+### AI 도구 설정·작업물 ###
+.claude/
+.superpowers/
+docs/superpowers/
+CLAUDE.md
+CLAUDE.local.md
+.mcp.json
+AGENTS.md
+GEMINI.md
+.gemini/
+.cursor/
+.codex/
