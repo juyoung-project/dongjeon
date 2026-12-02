@@ -1,5 +1,6 @@
 package app.dongjeon.common.config;
 
+import app.dongjeon.common.filter.JwtAuthFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,7 +20,7 @@ public class CorsConfig {
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         // 브라우저 스크립트가 연장된 토큰을 읽을 수 있게 노출한다(JwtAuthFilter).
-        config.setExposedHeaders(List.of("X-Renewed-Token"));
+        config.setExposedHeaders(List.of(JwtAuthFilter.RENEWED_TOKEN_HEADER));
         config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

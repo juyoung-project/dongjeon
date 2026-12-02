@@ -2,7 +2,9 @@ package app.dongjeon.domain.user.service;
 
 import app.dongjeon.common.exception.ApiException;
 import app.dongjeon.common.exception.ErrorType;
+import app.dongjeon.common.util.AuthContext;
 import app.dongjeon.domain.user.dto.UserCreateRequest;
+import app.dongjeon.domain.user.dto.UserMeResponse;
 import app.dongjeon.domain.user.entity.User;
 import app.dongjeon.domain.user.repository.UserRepository;
 import lombok.AllArgsConstructor;
@@ -37,6 +39,11 @@ public class UserService {
     @Transactional(readOnly = true)
     public User findByEmail(String email) {
         return userRepository.findByEmail(email).orElseThrow(()->new ApiException(ErrorType.INVALID_CREDENTIALS));
+    }
+
+    @Transactional(readOnly = true)
+    public UserMeResponse getMe() {
+        return UserMeResponse.from(findById(AuthContext.getUserId()));
     }
 
     @Transactional(readOnly = true)
