@@ -21,11 +21,7 @@ function App() {
     <>
       <SessionExpiredListener />
       <AppRoutes />
-      {/* 모바일 하단 탭바를 가리지 않도록 그 높이만큼 띄운다(데스크톱은 값이 0). */}
-      <Toaster
-        offset={{ bottom: "calc(var(--app-bottom-inset) + 24px)" }}
-        mobileOffset={{ bottom: "calc(var(--app-bottom-inset) + 16px)" }}
-      />
+      <Toaster />
     </>
   );
 }

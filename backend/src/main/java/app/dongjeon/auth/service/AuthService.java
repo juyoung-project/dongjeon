@@ -39,7 +39,6 @@ public class AuthService {
 
         // 2. 유저생성
         userService.create(new UserCreateRequest(request.email(), request.password(), request.name()));
-
     }
 
     public SignInResponse signIn(SignInRequest request) {

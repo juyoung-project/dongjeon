@@ -36,13 +36,6 @@ out/
 ### VS Code ###
 .vscode/
 
-### Spring profile-specific config (may contain secrets: db creds, api keys, etc.) ###
-### base application.yml/yaml stays tracked, everything else (local/dev/prod/...) does not ###
-application-*.yml
-application-*.yaml
-!application-*.yml.example
-!application-*.yaml.example
-
 ### Environment files ###
 .env
 .env.*

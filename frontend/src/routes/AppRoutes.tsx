@@ -1,15 +1,23 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { PublicRoute } from "@/routes/PublicRoute";
 import { RequireAuth } from "@/routes/RequireAuth";
+import { RequireRole } from "@/routes/RequireRole";
 import { LoginPage } from "@/features/auth/pages/LoginPage";
 import { SignupPage } from "@/features/auth/pages/SignupPage";
 import { OAuthCallbackPage } from "@/features/auth/pages/OAuthCallbackPage";
 import { HomePage } from "@/features/home/pages/HomePage";
+import { OwnerLeafletsPage } from "@/features/owner/pages/OwnerLeafletsPage";
+import { LeafletUploadPage } from "@/features/owner/pages/LeafletUploadPage";
+import { StoreEditPage } from "@/features/owner/pages/StoreEditPage";
+import { StoreRegisterPage } from "@/features/owner/pages/StoreRegisterPage";
+import { LeafletReviewPage } from "@/features/admin/pages/LeafletReviewPage";
 import { ROUTES } from "@/lib/constants";
 
 export function AppRoutes() {
   return (
     <Routes>
+      <Route path={ROUTES.home} element={<HomePage />} />
+
       <Route element={<PublicRoute />}>
         <Route path={ROUTES.login} element={<LoginPage />} />
         <Route path={ROUTES.signup} element={<SignupPage />} />
@@ -19,11 +27,24 @@ export function AppRoutes() {
       <Route path={ROUTES.oauthCallback} element={<OAuthCallbackPage />} />
 
       <Route element={<RequireAuth />}>
-        <Route path={ROUTES.home} element={<HomePage />} />
+        {/* 일반 회원은 가게를 등록해야 사장님이 된다. 사장님 화면과 가게 등록 화면은 역할에 맞는 쪽으로 서로 보낸다. */}
+        <Route
+          element={<RequireRole roles={["MERCHANT", "ADMIN"]} redirectTo={ROUTES.ownerStoreNew} />}
+        >
+          <Route path={ROUTES.owner} element={<OwnerLeafletsPage />} />
+          <Route path={ROUTES.ownerLeafletNew} element={<LeafletUploadPage />} />
+          <Route path={ROUTES.ownerStore} element={<StoreEditPage />} />
+        </Route>
+        <Route element={<RequireRole roles={["USER"]} redirectTo={ROUTES.owner} />}>
+          <Route path={ROUTES.ownerStoreNew} element={<StoreRegisterPage />} />
+        </Route>
+        <Route element={<RequireRole roles={["ADMIN"]} />}>
+          <Route path={ROUTES.admin} element={<Navigate to={ROUTES.adminReviews} replace />} />
+          <Route path={ROUTES.adminReviews} element={<LeafletReviewPage />} />
+        </Route>
       </Route>
 
-      <Route path="/" element={<Navigate to={ROUTES.login} replace />} />
-      <Route path="*" element={<Navigate to={ROUTES.login} replace />} />
+      <Route path="*" element={<Navigate to={ROUTES.home} replace />} />
     </Routes>
   );
 }

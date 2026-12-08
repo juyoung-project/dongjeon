@@ -49,6 +49,7 @@ CREATE TABLE stores
     business_no    CHAR(10)                    NOT NULL,
     ceo_name       VARCHAR(10)                 NOT NULL,
     phone          VARCHAR(12)                 NOT NULL,
+    business_hours VARCHAR(100),
     zip_code       CHAR(5)                     NOT NULL,
     road_address   VARCHAR(80)                 NOT NULL,
     jibun_address  VARCHAR(80),
@@ -83,6 +84,23 @@ CREATE TABLE categories
     deleted_at DATETIME,
     PRIMARY KEY (id),
     UNIQUE KEY uq_categories_code (code)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_0900_ai_ci;
+
+-- 행은 db/regions.sql 로 넣는다(scripts/generate_regions_sql.py 참고).
+CREATE TABLE regions
+(
+    code       CHAR(10)         NOT NULL,
+    sido       VARCHAR(20)      NOT NULL,
+    sigungu    VARCHAR(20),
+    dong       VARCHAR(20)      NOT NULL,
+    is_active  TINYINT UNSIGNED NOT NULL DEFAULT 1,
+    created_at DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    deleted_at DATETIME,
+    PRIMARY KEY (code),
+    KEY idx_regions_active (is_active, sido, sigungu)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_0900_ai_ci;
@@ -251,25 +269,6 @@ CREATE TABLE terms_agreements
     KEY idx_terms_agreements_terms_id (terms_id),
     CONSTRAINT fk_terms_agreements_user FOREIGN KEY (user_id) REFERENCES users (id),
     CONSTRAINT fk_terms_agreements_terms FOREIGN KEY (terms_id) REFERENCES terms (id)
-) ENGINE = InnoDB
-  DEFAULT CHARSET = utf8mb4
-  COLLATE = utf8mb4_0900_ai_ci;
-
-CREATE TABLE admin_audit_logs
-(
-    id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
-    admin_id    INT UNSIGNED NOT NULL,
-    action      VARCHAR(30)  NOT NULL,
-    target_type VARCHAR(20)  NOT NULL,
-    target_id   INT UNSIGNED NOT NULL,
-    before_data JSON,
-    after_data  JSON,
-    ip          VARCHAR(45)  NOT NULL,
-    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (id),
-    KEY idx_admin_audit_logs_admin_id (admin_id),
-    KEY idx_admin_audit_logs_target (target_type, target_id),
-    CONSTRAINT fk_admin_audit_logs_admin FOREIGN KEY (admin_id) REFERENCES users (id)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_0900_ai_ci;

@@ -40,6 +40,17 @@ class GlobalExceptionTest {
     }
 
     @Test
+    void businessNoDuplicate_conflictWithReason() {
+        DataIntegrityViolationException e = new DataIntegrityViolationException("could not execute statement",
+                new SQLIntegrityConstraintViolationException("Duplicate entry '1234567890' for key 'stores.uq_stores_business_no'"));
+
+        ResponseEntity<ApiResponse<Void>> response = globalException.handleDataIntegrity(e);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody().getMessage()).isEqualTo("이미 등록된 사업자등록번호입니다.");
+    }
+
+    @Test
     void unknownViolation_serverError() {
         DataIntegrityViolationException e = new DataIntegrityViolationException("could not execute statement",
                 new SQLIntegrityConstraintViolationException("Duplicate entry '1' for key 'others.uk_unknown'"));

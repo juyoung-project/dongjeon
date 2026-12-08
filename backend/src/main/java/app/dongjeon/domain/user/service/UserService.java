@@ -2,7 +2,6 @@ package app.dongjeon.domain.user.service;
 
 import app.dongjeon.common.exception.ApiException;
 import app.dongjeon.common.exception.ErrorType;
-import app.dongjeon.common.util.AuthContext;
 import app.dongjeon.domain.user.dto.UserCreateRequest;
 import app.dongjeon.domain.user.dto.UserMeResponse;
 import app.dongjeon.domain.user.entity.User;
@@ -42,8 +41,8 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public UserMeResponse getMe() {
-        return UserMeResponse.from(findById(AuthContext.getUserId()));
+    public UserMeResponse getMe(Integer userId) {
+        return UserMeResponse.from(findById(userId));
     }
 
     @Transactional(readOnly = true)

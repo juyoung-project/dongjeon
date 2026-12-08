@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
-import { BRAND_DESCRIPTOR, BRAND_NAME } from "@/lib/brand";
+import { Link } from "react-router-dom";
+import { BrandLogo } from "@/components/brand/BrandLogo";
+import { BRAND_DESCRIPTOR } from "@/lib/brand";
+import { ROUTES } from "@/lib/constants";
 
 interface CenteredAuthLayoutProps {
   children: ReactNode;
@@ -10,7 +13,9 @@ export function CenteredAuthLayout({ children }: CenteredAuthLayoutProps) {
     <div className="flex min-h-svh w-full items-center justify-center bg-background p-6 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <div className="w-full max-w-sm">
         <div className="mb-10 flex items-center gap-2">
-          <span className="text-xl font-bold">{BRAND_NAME}</span>
+          <Link to={ROUTES.home} aria-label="홈으로">
+            <BrandLogo />
+          </Link>
           <span className="text-sm text-muted-foreground">{BRAND_DESCRIPTOR}</span>
         </div>
         {children}

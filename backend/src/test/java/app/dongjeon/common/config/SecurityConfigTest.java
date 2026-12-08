@@ -60,7 +60,7 @@ class SecurityConfigTest {
     void authenticatedApi_ok() throws Exception {
         User user = User.builder().name("홍길동").build();
         when(userRepository.findByIdAndStatus(1, UserStatus.ACTIVE)).thenReturn(Optional.of(user));
-        when(userService.getMe()).thenReturn(new UserMeResponse(1, "홍길동", null, UserRole.USER));
+        when(userService.getMe(1)).thenReturn(new UserMeResponse(1, "홍길동", null, UserRole.USER));
 
         mockMvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + jwtProvider.generateToken(1)))
                 .andExpect(status().isOk())

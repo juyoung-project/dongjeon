@@ -4,11 +4,9 @@ import app.dongjeon.domain.user.entity.SocialProvider;
 
 import java.util.Map;
 
-// 카카오 사용자 정보(GET https://kapi.kakao.com/v2/user/me) 응답. 닉네임·이메일은 동의 항목이라 없을 수 있다.
 public record KakaoUserInfo(String providerUserId, String name, String email) implements OAuth2UserInfo {
 
     static final String DEFAULT_NAME = "카카오 사용자";
-    // users.name 컬럼 길이(VARCHAR(10), 문자 단위)
     static final int MAX_NAME_LENGTH = 10;
 
     @Override

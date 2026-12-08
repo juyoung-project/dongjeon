@@ -14,6 +14,7 @@ import { ErrorAlert } from "@/components/common/ErrorAlert";
 import { signIn } from "@/features/auth/api";
 import { isApiError } from "@/api/errors";
 import { useAuthStore } from "@/store/useAuthStore";
+import { takeAfterLogin } from "@/lib/afterLogin";
 import { ROUTES } from "@/lib/constants";
 
 const schema = z.object({
@@ -54,7 +55,7 @@ export function LoginPage() {
     try {
       const res = await signIn(values);
       setSession(res);
-      navigate(ROUTES.home, { replace: true });
+      navigate(takeAfterLogin(), { replace: true });
     } catch (e) {
       setServerError(isApiError(e) ? e.message : "로그인에 실패했습니다.");
     }

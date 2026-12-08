@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { FullPageSpinner } from "@/components/common/FullPageSpinner";
 import { getMe } from "@/features/users/api";
 import { useAuthStore } from "@/store/useAuthStore";
+import { takeAfterLogin } from "@/lib/afterLogin";
 import { ROUTES } from "@/lib/constants";
 
 // 백엔드가 소셜 로그인 뒤 /oauth/callback#token=... 으로 보낸다.
@@ -31,7 +32,7 @@ export function OAuthCallbackPage() {
     getMe(token)
       .then((me) => {
         setSession({ token, name: me.name, role: me.role });
-        navigate(ROUTES.home, { replace: true });
+        navigate(takeAfterLogin(), { replace: true });
       })
       .catch(() => navigate(`${ROUTES.login}?error=oauth`, { replace: true }));
   }, [navigate, setSession, clearSession]);

@@ -66,7 +66,8 @@ public class GlobalException {
     // 제약 이름은 schema.sql 의 UNIQUE KEY 이름과 같아야 한다.
     static final Map<String, String> DUPLICATE_MESSAGES = Map.of(
             "uq_users_email", "이미 가입된 이메일입니다.",
-            "uq_user_social_info_provider", "이미 연결된 소셜 계정입니다."
+            "uq_user_social_info_provider", "이미 연결된 소셜 계정입니다.",
+            "uq_stores_business_no", "이미 등록된 사업자등록번호입니다."
     );
 
     // DB 제약조건 위반
