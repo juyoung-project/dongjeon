@@ -12,6 +12,7 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.Map;
 import java.util.Optional;
@@ -57,6 +58,16 @@ public class GlobalException {
     public ResponseEntity<ApiResponse<Void>> handleInvalidRequestBody(HttpMessageNotReadableException e) {
         log.warn("JSON 파싱 오류: {}", e.getMessage());
         ErrorType errorType = ErrorType.INVALID_REQUEST_BODY;
+        return ResponseEntity
+                .badRequest()
+                .body(ApiResponse.error(errorType.getHttpStatus(), errorType.getCode(), errorType.getMessage()));
+    }
+
+    // 업로드 크기 제한(multipart 설정) 초과
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMaxUploadSize(MaxUploadSizeExceededException e) {
+        log.warn("Upload size exceeded: {}", e.getMessage());
+        ErrorType errorType = ErrorType.IMAGE_INVALID;
         return ResponseEntity
                 .badRequest()
                 .body(ApiResponse.error(errorType.getHttpStatus(), errorType.getCode(), errorType.getMessage()));

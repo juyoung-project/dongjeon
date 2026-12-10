@@ -86,6 +86,10 @@ public class LeafletAttachment {
         this.sortOrder = sortOrder != null ? sortOrder : 0;
     }
 
+    public void changeSortOrder(int sortOrder) {
+        this.sortOrder = sortOrder;
+    }
+
     public void delete() {
         this.deletedAt = LocalDateTime.now();
     }

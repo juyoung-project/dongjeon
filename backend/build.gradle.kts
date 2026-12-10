@@ -42,4 +42,6 @@ dependencies {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // 개발자별 application-local.yaml 에 기대지 않도록 테스트는 test 프로필로 돌린다.
+    systemProperty("spring.profiles.active", "test")
 }

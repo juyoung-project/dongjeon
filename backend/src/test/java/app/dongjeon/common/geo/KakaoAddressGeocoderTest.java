@@ -4,6 +4,8 @@ import app.dongjeon.common.exception.ApiException;
 import app.dongjeon.common.exception.ErrorType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.convert.ApplicationConversionService;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -39,15 +41,51 @@ class KakaoAddressGeocoderTest {
         geocoder = new KakaoAddressGeocoder(builder, BASE_URL, API_KEY);
     }
 
+    // 생성자가 둘이라 스프링이 어느 쪽으로 빈을 만들지 정하지 못하면 기동이 실패한다.
+    @Test
+    void springContext_createsBeanFromPropertyConstructor() {
+        new ApplicationContextRunner()
+                // 실제 기동처럼 "2s" 같은 값을 Duration 으로 바꾸는 변환기를 쓴다.
+                .withInitializer(context -> context.getBeanFactory()
+                        .setConversionService(ApplicationConversionService.getSharedInstance()))
+                .withPropertyValues(
+                        "kakao.local.base-url=" + BASE_URL,
+                        "kakao.local.rest-api-key=" + API_KEY,
+                        "kakao.local.connect-timeout=2s",
+                        "kakao.local.read-timeout=3s")
+                .withUserConfiguration(KakaoAddressGeocoder.class)
+                .run(context -> assertThat(context).hasNotFailed().hasSingleBean(KakaoAddressGeocoder.class));
+    }
+
     @Test
     void geocode_found_returnsLatLng() {
         respond(withSuccess("{\"documents\":[{\"x\":\"127.3500000\",\"y\":\"36.3500000\"}]}",
                 MediaType.APPLICATION_JSON));
 
-        Optional<Coordinate> result = geocoder.geocode(ADDRESS);
+        Optional<GeocodedAddress> result = geocoder.geocode(ADDRESS);
 
-        assertThat(result).contains(new Coordinate(new BigDecimal("36.3500000"), new BigDecimal("127.3500000")));
+        assertThat(result).contains(new GeocodedAddress(
+                new Coordinate(new BigDecimal("36.3500000"), new BigDecimal("127.3500000")), null));
         server.verify();
+    }
+
+    @Test
+    void geocode_readsBCode() {
+        respond(withSuccess("{\"documents\":[{\"x\":\"127.3\",\"y\":\"36.3\",\"address\":{\"b_code\":\"3020011100\"}}]}",
+                MediaType.APPLICATION_JSON));
+
+        assertThat(geocoder.geocode(ADDRESS)).map(GeocodedAddress::regionCode).contains("3020011100");
+    }
+
+    @Test
+    void geocode_noAddressObject_regionCodeNull() {
+        respond(withSuccess("{\"documents\":[{\"x\":\"127.3\",\"y\":\"36.3\"}]}", MediaType.APPLICATION_JSON));
+
+        Optional<GeocodedAddress> result = geocoder.geocode(ADDRESS);
+
+        assertThat(result).isPresent();
+        assertThat(result.get().coordinate().latitude()).isEqualByComparingTo("36.3");
+        assertThat(result.get().regionCode()).isNull();
     }
 
     @Test

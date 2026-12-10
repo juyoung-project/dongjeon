@@ -4,6 +4,7 @@ import app.dongjeon.common.exception.ApiException;
 import app.dongjeon.common.exception.ErrorType;
 import app.dongjeon.common.geo.AddressGeocoder;
 import app.dongjeon.common.geo.Coordinate;
+import app.dongjeon.common.geo.GeocodedAddress;
 import app.dongjeon.domain.store.dto.StoreCreateRequest;
 import app.dongjeon.domain.store.dto.StoreResponse;
 import app.dongjeon.domain.store.dto.StoreUpdateRequest;
@@ -27,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,7 +37,8 @@ import static org.mockito.Mockito.when;
 class StoreServiceTest {
 
     private static final String ROAD = "대전 유성구 봉명로 1";
-    private static final Coordinate COORD = new Coordinate(new BigDecimal("36.35"), new BigDecimal("127.34"));
+    private static final GeocodedAddress COORD = new GeocodedAddress(
+            new Coordinate(new BigDecimal("36.35"), new BigDecimal("127.34")), "3020011100");
 
     @Mock private StoreWriter storeWriter;
     @Mock private StoreRepository storeRepository;
@@ -81,9 +84,9 @@ class StoreServiceTest {
     }
 
     @Test
-    void updateMyStore_sameRoadAddress_noGeocoding() {
+    void updateMyStore_sameRoadAddressWithRegion_noGeocoding() {
         StoreUpdateRequest request = updateRequest(ROAD, "3층");
-        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.of(store()));
+        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.of(store("3020011100")));
 
         storeService.updateMyStore(1, request);
 
@@ -92,9 +95,55 @@ class StoreServiceTest {
     }
 
     @Test
+    void updateMyStore_sameRoadAddressButNoRegion_geocodes() {
+        StoreUpdateRequest request = updateRequest(ROAD, "3층");
+        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.of(store(null)));
+        when(addressGeocoder.geocode(ROAD)).thenReturn(Optional.of(COORD));
+
+        storeService.updateMyStore(1, request);
+
+        verify(addressGeocoder, times(1)).geocode(ROAD);
+        verify(storeWriter).updateStore(1, request, COORD);
+    }
+
+    @Test
+    void updateMyStore_sameRoadAddressNoRegion_geocodingUnavailable_keepsExisting() {
+        StoreUpdateRequest request = updateRequest(ROAD, "3층");
+        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.of(store(null)));
+        when(addressGeocoder.geocode(ROAD)).thenThrow(new ApiException(ErrorType.GEOCODING_UNAVAILABLE));
+
+        storeService.updateMyStore(1, request);
+
+        verify(storeWriter).updateStore(1, request, null);
+    }
+
+    @Test
+    void updateMyStore_sameRoadAddressNoRegion_notFound_keepsExisting() {
+        StoreUpdateRequest request = updateRequest(ROAD, "3층");
+        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.of(store(null)));
+        when(addressGeocoder.geocode(ROAD)).thenReturn(Optional.empty());
+
+        storeService.updateMyStore(1, request);
+
+        verify(storeWriter).updateStore(1, request, null);
+    }
+
+    @Test
+    void updateMyStore_changedRoadAddress_geocodingUnavailable_propagates() {
+        StoreUpdateRequest request = updateRequest("대전 유성구 대학로 99", null);
+        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.of(store("3020011100")));
+        when(addressGeocoder.geocode(anyString())).thenThrow(new ApiException(ErrorType.GEOCODING_UNAVAILABLE));
+
+        assertThatThrownBy(() -> storeService.updateMyStore(1, request))
+                .isInstanceOf(ApiException.class)
+                .extracting("errorType").isEqualTo(ErrorType.GEOCODING_UNAVAILABLE);
+        verify(storeWriter, never()).updateStore(any(), any(), any());
+    }
+
+    @Test
     void updateMyStore_changedRoadAddress_geocodes() {
         StoreUpdateRequest request = updateRequest("대전 유성구 대학로 99", null);
-        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.of(store()));
+        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.of(store("3020011100")));
         when(addressGeocoder.geocode("대전 유성구 대학로 99")).thenReturn(Optional.of(COORD));
 
         storeService.updateMyStore(1, request);
@@ -105,7 +154,7 @@ class StoreServiceTest {
     @Test
     void updateMyStore_changedRoadAddress_notFound() {
         StoreUpdateRequest request = updateRequest("대전 유성구 대학로 99", null);
-        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.of(store()));
+        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.of(store("3020011100")));
         when(addressGeocoder.geocode(anyString())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> storeService.updateMyStore(1, request))
@@ -125,7 +174,7 @@ class StoreServiceTest {
 
     @Test
     void getMyStore_returnsStore() {
-        Store store = store();
+        Store store = store("3020011100");
         ReflectionTestUtils.setField(store, "id", 7);
         when(storeRepository.findByUser_Id(1)).thenReturn(Optional.of(store));
 
@@ -134,6 +183,7 @@ class StoreServiceTest {
         assertThat(response.id()).isEqualTo(7);
         assertThat(response.businessNo()).isEqualTo("1234567890");
         assertThat(response.roadAddress()).isEqualTo(ROAD);
+        assertThat(response.regionCode()).isEqualTo("3020011100");
     }
 
     @Test
@@ -154,8 +204,8 @@ class StoreServiceTest {
         return new StoreUpdateRequest("봉명 헬스", "0421234567", null, "34111", roadAddress, null, addressDetail);
     }
 
-    private Store store() {
-        return Store.builder().name("봉명 헬스").businessNo("1234567890").ceoName("김사장")
+    private Store store(String regionCode) {
+        return Store.builder().regionCode(regionCode).name("봉명 헬스").businessNo("1234567890").ceoName("김사장")
                 .phone("0421234567").zipCode("34111").roadAddress(ROAD).build();
     }
 }

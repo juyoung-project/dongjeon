@@ -103,7 +103,11 @@ export function SignupPage() {
               <p className="text-xs text-destructive">{errors.passwordConfirm.message}</p>
             )}
           </div>
-          <Button type="submit" disabled={isSubmitting} className="w-full">
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            className="bg-brand text-foreground hover:bg-brand/85 w-full"
+          >
             {isSubmitting ? "가입 중..." : "회원가입"}
           </Button>
         </form>

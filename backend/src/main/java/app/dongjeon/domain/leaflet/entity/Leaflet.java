@@ -11,6 +11,8 @@ import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.LastModifiedBy;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.Set;
 
 import static lombok.AccessLevel.PROTECTED;
 
@@ -20,8 +22,6 @@ import static lombok.AccessLevel.PROTECTED;
 @NoArgsConstructor(access = PROTECTED)
 @Table(name = "leaflets")
 public class Leaflet extends BaseEntity {
-
-    static final int DEFAULT_RADIUS_M = 2000;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "store_id")
@@ -54,9 +54,11 @@ public class Leaflet extends BaseEntity {
     @Column(name = "end_at")
     private LocalDateTime endAt;
 
-    // 노출 반경(m)
-    @Column(name = "radius_m")
-    private Integer radiusM;
+    // 노출 동네(법정동코드)
+    @ElementCollection
+    @CollectionTable(name = "leaflet_regions", joinColumns = @JoinColumn(name = "leaflet_id"))
+    @Column(name = "region_code")
+    private Set<String> regionCodes = new HashSet<>();
 
     // 화면 표시용 누적값. 원본 기록은 leaflet_events 에 있다.
     @Column(name = "view_count")
@@ -81,7 +83,7 @@ public class Leaflet extends BaseEntity {
 
     @Builder
     public Leaflet(Store store, Category category, String title, String summary, String description, String linkUrl,
-                   LocalDateTime startAt, LocalDateTime endAt, Integer radiusM) {
+                   LocalDateTime startAt, LocalDateTime endAt, Set<String> regionCodes) {
         this.store = store;
         this.category = category;
         this.title = title;
@@ -90,7 +92,60 @@ public class Leaflet extends BaseEntity {
         this.linkUrl = linkUrl;
         this.startAt = startAt;
         this.endAt = endAt;
-        this.radiusM = radiusM != null ? radiusM : DEFAULT_RADIUS_M;
+        if (regionCodes != null) {
+            this.regionCodes = new HashSet<>(regionCodes);
+        }
         this.status = LeafletStatus.DRAFT;
+    }
+
+    public LeafletPhase getPhase(LocalDateTime now) {
+        if (status != LeafletStatus.APPROVED) {
+            return LeafletPhase.valueOf(status.name());
+        }
+        if (now.isBefore(startAt)) {
+            return LeafletPhase.SCHEDULED;
+        }
+        if (now.isAfter(endAt)) {
+            return LeafletPhase.EXPIRED;
+        }
+        return LeafletPhase.LIVE;
+    }
+
+    public void updateContent(Category category, String title, String summary, String description, String linkUrl,
+                              LocalDateTime startAt, LocalDateTime endAt, Set<String> regionCodes) {
+        this.category = category;
+        this.title = title;
+        this.summary = summary;
+        this.description = description;
+        this.linkUrl = linkUrl;
+        this.startAt = startAt;
+        this.endAt = endAt;
+        this.regionCodes.clear();
+        this.regionCodes.addAll(regionCodes);
+    }
+
+    public void changeStatus(LeafletStatus status) {
+        this.status = status;
+    }
+
+    public void extendEndAt(LocalDateTime endAt) {
+        this.endAt = endAt;
+    }
+
+    // approvedAt 은 최초 승인 시각이라 다시 심사로 승인돼도 덮어쓰지 않는다.
+    public void approve(LocalDateTime now) {
+        this.status = LeafletStatus.APPROVED;
+        if (this.approvedAt == null) {
+            this.approvedAt = now;
+        }
+    }
+
+    public void reject() {
+        this.status = LeafletStatus.REJECTED;
+    }
+
+    public void hide(LocalDateTime now) {
+        this.status = LeafletStatus.HIDDEN;
+        this.hiddenAt = now;
     }
 }

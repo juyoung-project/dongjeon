@@ -20,14 +20,19 @@ export function AdminLayout({ pendingCount, children }: AdminLayoutProps) {
           <Link to={ROUTES.home} aria-label="홈으로">
             <BrandLogo />
           </Link>
-          <span className="border-l pl-2.5 font-medium text-muted-foreground">관리자</span>
+          {/* 좁은 화면은 메뉴와 계정 버튼을 한 줄에 두려고 숨긴다. 역할은 계정 메뉴에 보인다. */}
+          <span className="hidden border-l pl-2.5 font-medium text-muted-foreground sm:inline">
+            관리자
+          </span>
         </div>
         <NavLink
           to={ROUTES.adminReviews}
           className={({ isActive }) =>
             cn(
               "flex min-h-11 items-center justify-between gap-2 rounded-[10px] px-3",
-              isActive ? "bg-brand-soft font-bold" : "text-secondary-foreground hover:bg-muted",
+              isActive
+                ? "bg-muted font-bold text-foreground"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )
           }
         >
@@ -38,8 +43,21 @@ export function AdminLayout({ pendingCount, children }: AdminLayoutProps) {
             </span>
           )}
         </NavLink>
+        <NavLink
+          to={ROUTES.adminStores}
+          className={({ isActive }) =>
+            cn(
+              "flex min-h-11 items-center justify-between gap-2 rounded-[10px] px-3",
+              isActive
+                ? "bg-muted font-bold text-foreground"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            )
+          }
+        >
+          업체 관리
+        </NavLink>
         <div className="ml-auto md:mt-auto md:ml-0 md:pt-4">
-          <AccountActions />
+          <AccountActions variant="sidebar" />
         </div>
       </nav>
       <main className="flex min-w-0 flex-1 flex-col gap-5 px-5 pt-6 pb-16 md:px-11 md:pt-11 md:pb-18">

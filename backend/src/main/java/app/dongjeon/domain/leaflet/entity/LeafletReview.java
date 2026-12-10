@@ -60,4 +60,22 @@ public class LeafletReview {
         this.requestedBy = requestedBy;
         this.status = LeafletReviewStatus.PENDING;
     }
+
+    public void cancel() {
+        this.status = LeafletReviewStatus.CANCELED;
+    }
+
+    public void approve(Integer adminId, LocalDateTime now) {
+        this.status = LeafletReviewStatus.APPROVED;
+        this.reviewedBy = adminId;
+        this.reviewedAt = now;
+    }
+
+    public void reject(Integer adminId, LocalDateTime now, LeafletRejectReason reason, String memo) {
+        this.status = LeafletReviewStatus.REJECTED;
+        this.rejectReasonCode = reason;
+        this.rejectMemo = memo;
+        this.reviewedBy = adminId;
+        this.reviewedAt = now;
+    }
 }

@@ -41,6 +41,23 @@ CREATE TABLE user_social_info
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_0900_ai_ci;
 
+-- 행은 db/regions.sql 로 넣는다(scripts/generate_regions_sql.py 참고).
+CREATE TABLE regions
+(
+    code       CHAR(10)         NOT NULL,
+    sido       VARCHAR(20)      NOT NULL,
+    sigungu    VARCHAR(20),
+    dong       VARCHAR(20)      NOT NULL,
+    is_active  TINYINT UNSIGNED NOT NULL DEFAULT 1,
+    created_at DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    deleted_at DATETIME,
+    PRIMARY KEY (code),
+    KEY idx_regions_active (is_active, sido, sigungu)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_0900_ai_ci;
+
 CREATE TABLE stores
 (
     id             INT UNSIGNED                NOT NULL AUTO_INCREMENT,
@@ -54,6 +71,7 @@ CREATE TABLE stores
     road_address   VARCHAR(80)                 NOT NULL,
     jibun_address  VARCHAR(80),
     address_detail VARCHAR(40),
+    region_code    CHAR(10),
     latitude       DECIMAL(10, 7)              NOT NULL,
     longitude      DECIMAL(10, 7)              NOT NULL,
     status         ENUM ('ACTIVE','INACTIVE')  NOT NULL DEFAULT 'ACTIVE',
@@ -66,7 +84,8 @@ CREATE TABLE stores
     UNIQUE KEY uq_stores_business_no (business_no),
     KEY idx_stores_user_id (user_id),
     KEY idx_stores_location (latitude, longitude),
-    CONSTRAINT fk_stores_user FOREIGN KEY (user_id) REFERENCES users (id)
+    CONSTRAINT fk_stores_user FOREIGN KEY (user_id) REFERENCES users (id),
+    CONSTRAINT fk_stores_region FOREIGN KEY (region_code) REFERENCES regions (code)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_0900_ai_ci;
@@ -88,23 +107,6 @@ CREATE TABLE categories
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_0900_ai_ci;
 
--- 행은 db/regions.sql 로 넣는다(scripts/generate_regions_sql.py 참고).
-CREATE TABLE regions
-(
-    code       CHAR(10)         NOT NULL,
-    sido       VARCHAR(20)      NOT NULL,
-    sigungu    VARCHAR(20),
-    dong       VARCHAR(20)      NOT NULL,
-    is_active  TINYINT UNSIGNED NOT NULL DEFAULT 1,
-    created_at DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    deleted_at DATETIME,
-    PRIMARY KEY (code),
-    KEY idx_regions_active (is_active, sido, sigungu)
-) ENGINE = InnoDB
-  DEFAULT CHARSET = utf8mb4
-  COLLATE = utf8mb4_0900_ai_ci;
-
 CREATE TABLE leaflets
 (
     id          INT UNSIGNED                                                NOT NULL AUTO_INCREMENT,
@@ -117,7 +119,6 @@ CREATE TABLE leaflets
     status      ENUM ('DRAFT','PENDING','APPROVED','REJECTED','HIDDEN')     NOT NULL DEFAULT 'DRAFT',
     start_at    DATETIME                                                    NOT NULL,
     end_at      DATETIME                                                    NOT NULL,
-    radius_m    SMALLINT UNSIGNED                                           NOT NULL DEFAULT 2000,
     view_count  INT UNSIGNED                                                NOT NULL DEFAULT 0,
     save_count  INT UNSIGNED                                                NOT NULL DEFAULT 0,
     approved_at DATETIME,
@@ -133,6 +134,18 @@ CREATE TABLE leaflets
     KEY idx_leaflets_status_period (status, start_at, end_at),
     CONSTRAINT fk_leaflets_store FOREIGN KEY (store_id) REFERENCES stores (id),
     CONSTRAINT fk_leaflets_category FOREIGN KEY (category_id) REFERENCES categories (id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_0900_ai_ci;
+
+CREATE TABLE leaflet_regions
+(
+    leaflet_id  INT UNSIGNED NOT NULL,
+    region_code CHAR(10)     NOT NULL,
+    PRIMARY KEY (leaflet_id, region_code),
+    KEY idx_leaflet_regions_region_code (region_code),
+    CONSTRAINT fk_leaflet_regions_leaflet FOREIGN KEY (leaflet_id) REFERENCES leaflets (id),
+    CONSTRAINT fk_leaflet_regions_region FOREIGN KEY (region_code) REFERENCES regions (code)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_0900_ai_ci;
@@ -164,7 +177,7 @@ CREATE TABLE leaflet_reviews
 (
     id                 INT UNSIGNED                                                                          NOT NULL AUTO_INCREMENT,
     leaflet_id         INT UNSIGNED                                                                          NOT NULL,
-    status             ENUM ('PENDING','APPROVED','REJECTED')                                                NOT NULL DEFAULT 'PENDING',
+    status             ENUM ('PENDING','APPROVED','REJECTED','CANCELED')                                      NOT NULL DEFAULT 'PENDING',
     reject_reason_code ENUM ('PERIOD_MISSING','BLURRY_IMAGE','MISMATCH','EXAGGERATED','WRONG_CATEGORY','ETC'),
     reject_memo        VARCHAR(200),
     requested_by       INT UNSIGNED                                                                          NOT NULL,
@@ -269,6 +282,25 @@ CREATE TABLE terms_agreements
     KEY idx_terms_agreements_terms_id (terms_id),
     CONSTRAINT fk_terms_agreements_user FOREIGN KEY (user_id) REFERENCES users (id),
     CONSTRAINT fk_terms_agreements_terms FOREIGN KEY (terms_id) REFERENCES terms (id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_0900_ai_ci;
+
+CREATE TABLE admin_audit_logs
+(
+    id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    admin_id    INT UNSIGNED NOT NULL,
+    action      VARCHAR(30)  NOT NULL,
+    target_type VARCHAR(20)  NOT NULL,
+    target_id   INT UNSIGNED NOT NULL,
+    before_data JSON,
+    after_data  JSON,
+    ip          VARCHAR(45)  NOT NULL,
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_admin_audit_logs_admin_id (admin_id),
+    KEY idx_admin_audit_logs_target (target_type, target_id),
+    CONSTRAINT fk_admin_audit_logs_admin FOREIGN KEY (admin_id) REFERENCES users (id)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_0900_ai_ci;

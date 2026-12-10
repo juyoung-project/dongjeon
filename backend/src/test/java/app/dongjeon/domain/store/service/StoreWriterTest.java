@@ -3,6 +3,8 @@ package app.dongjeon.domain.store.service;
 import app.dongjeon.common.exception.ApiException;
 import app.dongjeon.common.exception.ErrorType;
 import app.dongjeon.common.geo.Coordinate;
+import app.dongjeon.common.geo.GeocodedAddress;
+import app.dongjeon.domain.region.repository.RegionRepository;
 import app.dongjeon.domain.store.dto.StoreCreateRequest;
 import app.dongjeon.domain.store.dto.StoreUpdateRequest;
 import app.dongjeon.domain.store.entity.Store;
@@ -31,10 +33,12 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class StoreWriterTest {
 
-    private static final Coordinate COORD = new Coordinate(new BigDecimal("36.35"), new BigDecimal("127.34"));
+    private static final GeocodedAddress COORD = new GeocodedAddress(
+            new Coordinate(new BigDecimal("36.35"), new BigDecimal("127.34")), "3020011100");
 
     @Mock private UserRepository userRepository;
     @Mock private StoreRepository storeRepository;
+    @Mock private RegionRepository regionRepository;
 
     @InjectMocks
     private StoreWriter storeWriter;
@@ -49,6 +53,8 @@ class StoreWriterTest {
             return saved;
         });
 
+        when(regionRepository.existsById("3020011100")).thenReturn(true);
+
         Integer id = storeWriter.createStore(1, createRequest(), COORD);
 
         ArgumentCaptor<Store> captor = ArgumentCaptor.forClass(Store.class);
@@ -61,7 +67,21 @@ class StoreWriterTest {
         assertThat(saved.getBusinessHours()).isEqualTo("09:00~18:00");
         assertThat(saved.getLatitude()).isEqualByComparingTo("36.35");
         assertThat(saved.getLongitude()).isEqualByComparingTo("127.34");
+        assertThat(saved.getRegionCode()).isEqualTo("3020011100");
         assertThat(user.getRole()).isEqualTo(UserRole.MERCHANT);
+    }
+
+    @Test
+    void createStore_unknownRegionCode_savesNull() {
+        when(userRepository.findByIdForUpdate(1)).thenReturn(Optional.of(user(UserRole.USER)));
+        when(regionRepository.existsById("3020011100")).thenReturn(false);
+        when(storeRepository.save(any(Store.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        storeWriter.createStore(1, createRequest(), COORD);
+
+        ArgumentCaptor<Store> captor = ArgumentCaptor.forClass(Store.class);
+        verify(storeRepository).save(captor.capture());
+        assertThat(captor.getValue().getRegionCode()).isNull();
     }
 
     @Test
@@ -130,9 +150,10 @@ class StoreWriterTest {
     }
 
     @Test
-    void updateStore_appliesRequestAndCoordinate() {
+    void updateStore_appliesRequestAndLocation() {
         Store store = Store.builder().businessNo("1234567890").roadAddress("대전 유성구 봉명로 1").build();
-        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.of(store));
+        when(storeRepository.findByUserIdForUpdate(1)).thenReturn(Optional.of(store));
+        when(regionRepository.existsById("3020011100")).thenReturn(true);
 
         storeWriter.updateStore(1, new StoreUpdateRequest("새 헬스", "0421234567", null, "34111",
                 "대전 유성구 대학로 99", null, "2층"), COORD);
@@ -140,11 +161,27 @@ class StoreWriterTest {
         assertThat(store.getName()).isEqualTo("새 헬스");
         assertThat(store.getRoadAddress()).isEqualTo("대전 유성구 대학로 99");
         assertThat(store.getLatitude()).isEqualByComparingTo("36.35");
+        assertThat(store.getRegionCode()).isEqualTo("3020011100");
+        verify(storeRepository).findByUserIdForUpdate(1);
+        verify(storeRepository, never()).findByUser_Id(1);
+    }
+
+    @Test
+    void updateStore_unknownRegionCode_keepsCoordinateSavesNullRegion() {
+        Store store = Store.builder().regionCode("3020011100").build();
+        when(storeRepository.findByUserIdForUpdate(1)).thenReturn(Optional.of(store));
+        when(regionRepository.existsById("3020011100")).thenReturn(false);
+
+        storeWriter.updateStore(1, new StoreUpdateRequest("새 헬스", "0421234567", null, "34111",
+                "대전 유성구 대학로 99", null, "2층"), COORD);
+
+        assertThat(store.getRegionCode()).isNull();
+        assertThat(store.getLatitude()).isEqualByComparingTo("36.35");
     }
 
     @Test
     void updateStore_noStore_notFound() {
-        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.empty());
+        when(storeRepository.findByUserIdForUpdate(1)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> storeWriter.updateStore(1, new StoreUpdateRequest("새 헬스", "0421234567", null,
                 "34111", "대전 유성구 대학로 99", null, null), null))

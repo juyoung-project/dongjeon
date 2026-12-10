@@ -17,16 +17,9 @@ class LeafletEntityDefaultsTest {
                 .startAt(now).endAt(now.plusDays(7)).build();
 
         assertThat(leaflet.getStatus()).isEqualTo(LeafletStatus.DRAFT);
-        assertThat(leaflet.getRadiusM()).isEqualTo(2000);
+        assertThat(leaflet.getRegionCodes()).isEmpty();
         assertThat(leaflet.getViewCount()).isZero();
         assertThat(leaflet.getSaveCount()).isZero();
-    }
-
-    @Test
-    void leaflet_givenRadiusKept() {
-        Leaflet leaflet = Leaflet.builder().radiusM(500).build();
-
-        assertThat(leaflet.getRadiusM()).isEqualTo(500);
     }
 
     @Test

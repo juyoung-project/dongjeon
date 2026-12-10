@@ -238,7 +238,11 @@ export function StoreForm({ mode, defaultValues, onSubmit }: StoreFormProps) {
         <Input id="store-address-detail" {...register("addressDetail")} />
       </FormField>
 
-      <Button type="submit" disabled={isSubmitting} className="w-full">
+      <Button
+        type="submit"
+        disabled={isSubmitting}
+        className="bg-brand text-foreground hover:bg-brand/85 w-full"
+      >
         {isSubmitting ? "저장 중..." : mode === "create" ? "가게 등록하기" : "저장하기"}
       </Button>
     </form>

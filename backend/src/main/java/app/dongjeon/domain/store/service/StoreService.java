@@ -3,7 +3,7 @@ package app.dongjeon.domain.store.service;
 import app.dongjeon.common.exception.ApiException;
 import app.dongjeon.common.exception.ErrorType;
 import app.dongjeon.common.geo.AddressGeocoder;
-import app.dongjeon.common.geo.Coordinate;
+import app.dongjeon.common.geo.GeocodedAddress;
 import app.dongjeon.domain.store.dto.StoreCreateRequest;
 import app.dongjeon.domain.store.dto.StoreResponse;
 import app.dongjeon.domain.store.dto.StoreUpdateRequest;
@@ -23,8 +23,8 @@ public class StoreService {
 
     public Integer createStore(Integer userId, StoreCreateRequest request) {
         storeWriter.validateStoreCreatable(userId, request.businessNo());
-        Coordinate coordinate = geocode(request.roadAddress());
-        return storeWriter.createStore(userId, request, coordinate);
+        GeocodedAddress location = geocode(request.roadAddress());
+        return storeWriter.createStore(userId, request, location);
     }
 
     @Transactional(readOnly = true)
@@ -34,10 +34,15 @@ public class StoreService {
 
     public void updateMyStore(Integer userId, StoreUpdateRequest request) {
         Store store = findByUser(userId);
-        Coordinate coordinate = request.roadAddress().equals(store.getRoadAddress())
-                ? null
-                : geocode(request.roadAddress());
-        storeWriter.updateStore(userId, request, coordinate);
+        // 동이 아직 없는 가게는 주소가 그대로여도 다시 변환해 동을 채운다.
+        boolean addressChanged = !request.roadAddress().equals(store.getRoadAddress());
+        GeocodedAddress location = null;
+        if (addressChanged) {
+            location = geocode(request.roadAddress());
+        } else if (store.getRegionCode() == null) {
+            location = geocodeOrNull(request.roadAddress());
+        }
+        storeWriter.updateStore(userId, request, location);
     }
 
     private Store findByUser(Integer userId) {
@@ -45,7 +50,19 @@ public class StoreService {
                 .orElseThrow(() -> new ApiException(ErrorType.STORE_NOT_FOUND));
     }
 
-    private Coordinate geocode(String roadAddress) {
+    // 주소가 그대로인 가게는 동을 채우지 못해도 수정을 막지 않고 기존 좌표와 동을 유지한다.
+    private GeocodedAddress geocodeOrNull(String roadAddress) {
+        try {
+            return geocode(roadAddress);
+        } catch (ApiException e) {
+            if (e.getErrorType() == ErrorType.GEOCODING_UNAVAILABLE || e.getErrorType() == ErrorType.ADDRESS_NOT_FOUND) {
+                return null;
+            }
+            throw e;
+        }
+    }
+
+    private GeocodedAddress geocode(String roadAddress) {
         return addressGeocoder.geocode(roadAddress)
                 .orElseThrow(() -> new ApiException(ErrorType.ADDRESS_NOT_FOUND));
     }

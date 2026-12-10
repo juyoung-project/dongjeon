@@ -3,5 +3,6 @@ package app.dongjeon.domain.leaflet.entity;
 public enum LeafletReviewStatus {
     PENDING,
     APPROVED,
-    REJECTED;
+    REJECTED,
+    CANCELED;
 }

@@ -1,9 +1,9 @@
-// 전단 API 가 생기기 전까지 전단 함수는 임시 데이터(src/mocks)로 답한다. API 가 생기면 함수 본문만 client 호출로 바꾼다.
 import { client, unwrap } from "@/api/client";
 import { isApiError } from "@/api/errors";
-import { categories, ownerLeaflets, ownerWeeklyStats } from "@/mocks/db";
 import type {
   LeafletCreateRequest,
+  LeafletUpdateRequest,
+  MyLeafletDetail,
   OwnerLeaflet,
   OwnerWeeklyStats,
   StoreCreateRequest,
@@ -34,29 +34,63 @@ export async function updateMyStore(body: StoreUpdateRequest): Promise<void> {
   await client.patch("/stores/me", body);
 }
 
-export async function getMyLeaflets(): Promise<OwnerLeaflet[]> {
-  return ownerLeaflets.map((leaflet) => ({ ...leaflet }));
-}
-
 export async function getMyWeeklyStats(): Promise<OwnerWeeklyStats> {
-  return { ...ownerWeeklyStats, daily: ownerWeeklyStats.daily.map((day) => ({ ...day })) };
+  return unwrap(client.get("/stores/me/stats/weekly"));
 }
 
-export async function createLeaflet(request: LeafletCreateRequest): Promise<number> {
-  const id = Math.max(0, ...ownerLeaflets.map((leaflet) => leaflet.id)) + 1;
-  ownerLeaflets.unshift({
-    id,
-    categoryCode: categories.find((category) => category.id === request.categoryId)?.code ?? "",
-    title: request.title,
-    summary: request.summary,
-    phase: request.requestReview ? "PENDING" : "DRAFT",
-    startAt: request.startAt,
-    endAt: request.endAt,
-    viewCount: 0,
-    saveCount: 0,
-    requestedAt: request.requestReview ? new Date().toISOString().slice(0, 19) : null,
-    rejectReason: null,
-    rejectMemo: null,
-  });
-  return id;
+const LEAFLETS_PATH = "/stores/me/leaflets";
+
+// 입력값은 data 파트(JSON), 사진은 images 파트로 보낸다. 사진 순서가 서버가 보는 순번(newFileIndex)이다.
+function toMultipart(body: object, images: File[]): FormData {
+  const form = new FormData();
+  form.append("data", new Blob([JSON.stringify(body)], { type: "application/json" }));
+  images.forEach((image) => form.append("images", image));
+  return form;
+}
+
+// 새 전단의 사진은 images 순서대로 저장된다. 새 전단 id 를 돌려준다.
+export async function createLeaflet(body: LeafletCreateRequest, images: File[]): Promise<number> {
+  return unwrap(client.post(LEAFLETS_PATH, toMultipart(body, images)));
+}
+
+export async function getMyLeafletList(): Promise<OwnerLeaflet[]> {
+  return unwrap(client.get(LEAFLETS_PATH));
+}
+
+export async function getMyLeaflet(leafletId: number): Promise<MyLeafletDetail> {
+  return unwrap(client.get(`${LEAFLETS_PATH}/${leafletId}`));
+}
+
+export async function updateLeaflet(
+  leafletId: number,
+  body: LeafletUpdateRequest,
+  newImages: File[],
+): Promise<void> {
+  await client.put(`${LEAFLETS_PATH}/${leafletId}`, toMultipart(body, newImages));
+}
+
+export async function requestReview(leafletId: number): Promise<void> {
+  await client.post(`${LEAFLETS_PATH}/${leafletId}/review-request`);
+}
+
+export async function cancelReview(leafletId: number): Promise<void> {
+  await client.post(`${LEAFLETS_PATH}/${leafletId}/review-cancel`);
+}
+
+export async function hideLeaflet(leafletId: number): Promise<void> {
+  await client.post(`${LEAFLETS_PATH}/${leafletId}/hide`);
+}
+
+export async function deleteLeaflet(leafletId: number): Promise<void> {
+  await client.delete(`${LEAFLETS_PATH}/${leafletId}`);
+}
+
+// endDate 는 yyyy-MM-dd
+export async function extendLeaflet(leafletId: number, endDate: string): Promise<void> {
+  await client.post(`${LEAFLETS_PATH}/${leafletId}/extend`, { endDate });
+}
+
+// 복사본을 새로 만들고 그 id 를 돌려준다.
+export async function repostLeaflet(leafletId: number): Promise<number> {
+  return unwrap(client.post(`${LEAFLETS_PATH}/${leafletId}/repost`));
 }

@@ -49,6 +49,12 @@ public class SecurityConfig {
                         auth
                                 .requestMatchers("/api/v1/auth/**").permitAll()
                                 .requestMatchers(HttpMethod.GET, "/api/v1/regions").permitAll()
+                                .requestMatchers(HttpMethod.GET, "/api/v1/categories").permitAll()
+                                // 게시 중인 전단 목록·상세와 조회 기록은 로그인 없이 쓴다. 토큰이 있으면 JwtAuthFilter 가 사용자를 채운다.
+                                .requestMatchers(HttpMethod.GET, "/api/v1/leaflets", "/api/v1/leaflets/*").permitAll()
+                                .requestMatchers(HttpMethod.POST, "/api/v1/leaflet-events").permitAll()
+                                // 전단 사진은 로그인 없이 볼 수 있다.
+                                .requestMatchers(HttpMethod.GET, "/files/**").permitAll()
                                 // 소셜 로그인 시작(/oauth2/authorization/{id})과 제공자 콜백(/login/oauth2/code/{id})
                                 .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
                                 .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/v3/api-docs").permitAll()

@@ -12,10 +12,11 @@ MySQL 8.0 · InnoDB · utf8mb4 (utf8mb4_0900_ai_ci) · 기준: 수정한 Workben
 |---|---|---|
 | `users` | 회원 (사용자 / 사장님 / 관리자) | 13 |
 | `user_social_info` | 소셜 로그인 연결 정보 (회원 1 : N 소셜 계정) | 7 |
-| `stores` | 가게 | 19 |
+| `stores` | 가게 | 20 |
 | `categories` | 업종 | 9 |
 | `regions` | 법정동 읍면동 (서비스 지역 선택) | 8 |
-| `leaflets` | 전단 | 20 |
+| `leaflets` | 전단 | 19 |
+| `leaflet_regions` | 전단 노출 동네 (전단 1 : N 동) | 2 |
 | `leaflet_attachments` | 전단 이미지 | 14 |
 | `leaflet_reviews` | 전단 심사 이력 (요청 1건 = 1행) | 9 |
 | `leaflet_saves` | 사용자가 저장한 전단 | 4 |
@@ -32,6 +33,9 @@ users 1 ──< N user_social_info   (user_id → users.id)
 users 1 ──< N stores   (user_id → users.id)
 stores 1 ──< N leaflets   (store_id → stores.id)
 categories 1 ──< N leaflets   (category_id → categories.id)
+leaflets 1 ──< N leaflet_regions   (leaflet_id → leaflets.id)
+regions 1 ──< N leaflet_regions   (region_code → regions.code)
+regions 1 ──< N stores   (region_code → regions.code)
 leaflets 1 ──< N leaflet_attachments   (leaflet_id → leaflets.id)
 leaflets 1 ──< N leaflet_reviews   (leaflet_id → leaflets.id)
 leaflets 1 ──< N leaflet_saves   (leaflet_id → leaflets.id)
@@ -94,6 +98,7 @@ users 1 ──< N admin_audit_logs   (admin_id → users.id)
 | `road_address` | VARCHAR(80) |  |  | 도로명 주소 |
 | `jibun_address` | VARCHAR(80) | Y |  | 지번 주소 |
 | `address_detail` | VARCHAR(40) | Y |  | 상세 주소 |
+| `region_code` | CHAR(10) | Y |  | 가게가 있는 법정동 regions.code. 주소 변환 응답의 법정 코드로 채우며, 없거나 regions에 없으면 NULL |
 | `latitude` | DECIMAL(10,7) |  |  | 위도 |
 | `longitude` | DECIMAL(10,7) |  |  | 경도 |
 | `status` | ENUM('ACTIVE','INACTIVE') |  | 'ACTIVE' | 상태 |
@@ -107,6 +112,7 @@ users 1 ──< N admin_audit_logs   (admin_id → users.id)
 - INDEX `idx_stores_user_id` (user_id)
 - INDEX `idx_stores_location` (latitude, longitude)
 - FK `fk_stores_user`: user_id → users.id
+- FK `fk_stores_region`: region_code → regions.code
 
 ## categories — 업종
 
@@ -156,7 +162,6 @@ users 1 ──< N admin_audit_logs   (admin_id → users.id)
 | `status` | ENUM('DRAFT','PENDING','APPROVED','REJECTED','HIDDEN') |  | 'DRAFT' | 상태. 예약/게시 중/마감은 start_at, end_at으로 계산 |
 | `start_at` | DATETIME |  |  | 게시 시작 (미래면 예약) |
 | `end_at` | DATETIME |  |  | 게시 종료 |
-| `radius_m` | SMALLINT UNSIGNED |  | 2000 | 노출 반경 (m), 최대값은 서버에서 제한 |
 | `view_count` | INT UNSIGNED |  | 0 | 조회 수 (표시용 누적) |
 | `save_count` | INT UNSIGNED |  | 0 | 저장 수 (표시용 누적) |
 | `approved_at` | DATETIME | Y |  | 최종 승인 일시 |
@@ -172,6 +177,17 @@ users 1 ──< N admin_audit_logs   (admin_id → users.id)
 - INDEX `idx_leaflets_status_period` (status, start_at, end_at)
 - FK `fk_leaflets_store`: store_id → stores.id
 - FK `fk_leaflets_category`: category_id → categories.id
+
+## leaflet_regions — 전단 노출 동네
+
+| 컬럼 | 타입 | NULL | 기본값 | 설명 |
+|---|---|---|---|---|
+| `leaflet_id` | INT UNSIGNED |  |  | PK. leaflets.id |
+| `region_code` | CHAR(10) |  |  | PK. 노출 동네 regions.code. 전단당 1~4곳, 서비스 지역만 |
+
+- INDEX `idx_leaflet_regions_region_code` (region_code) — 동별 전단 목록 조회에 사용
+- FK `fk_leaflet_regions_leaflet`: leaflet_id → leaflets.id
+- FK `fk_leaflet_regions_region`: region_code → regions.code
 
 ## leaflet_attachments — 전단 이미지
 
@@ -201,7 +217,7 @@ users 1 ──< N admin_audit_logs   (admin_id → users.id)
 |---|---|---|---|---|
 | `id` | INT UNSIGNED AI |  |  | PK |
 | `leaflet_id` | INT UNSIGNED |  |  | leaflets.id |
-| `status` | ENUM('PENDING','APPROVED','REJECTED') |  | 'PENDING' | 심사 상태 |
+| `status` | ENUM('PENDING','APPROVED','REJECTED','CANCELED') |  | 'PENDING' | 심사 상태. CANCELED는 사장님이 요청을 취소한 경우 |
 | `reject_reason_code` | ENUM('PERIOD_MISSING','BLURRY_IMAGE','MISMATCH','EXAGGERATED','WRONG_CATEGORY','ETC') | Y |  | 반려 사유 |
 | `reject_memo` | VARCHAR(200) | Y |  | 사장님에게 보내는 추가 설명 |
 | `requested_by` | INT UNSIGNED |  |  | 요청자 users.id |
@@ -318,6 +334,52 @@ users 1 ──< N admin_audit_logs   (admin_id → users.id)
 - INDEX `idx_admin_audit_logs_admin_id` (admin_id)
 - INDEX `idx_admin_audit_logs_target` (target_type, target_id)
 - FK `fk_admin_audit_logs_admin`: admin_id → users.id
+
+## 기존 DB에 적용
+
+`schema.sql`은 새 DB용이다. 이미 만든 DB에는 아래를 순서대로 실행한다. 업종 초기 데이터는 `backend/src/main/resources/db/categories.sql`로 넣는다.
+
+```sql
+ALTER TABLE leaflets DROP COLUMN radius_m;
+
+CREATE TABLE leaflet_regions
+(
+    leaflet_id  INT UNSIGNED NOT NULL,
+    region_code CHAR(10)     NOT NULL,
+    PRIMARY KEY (leaflet_id, region_code),
+    KEY idx_leaflet_regions_region_code (region_code),
+    CONSTRAINT fk_leaflet_regions_leaflet FOREIGN KEY (leaflet_id) REFERENCES leaflets (id),
+    CONSTRAINT fk_leaflet_regions_region FOREIGN KEY (region_code) REFERENCES regions (code)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_0900_ai_ci;
+
+ALTER TABLE stores
+    ADD COLUMN region_code CHAR(10) NULL AFTER address_detail,
+    ADD CONSTRAINT fk_stores_region FOREIGN KEY (region_code) REFERENCES regions (code);
+
+ALTER TABLE leaflet_reviews
+    MODIFY COLUMN status ENUM ('PENDING','APPROVED','REJECTED','CANCELED') NOT NULL DEFAULT 'PENDING';
+
+CREATE TABLE admin_audit_logs
+(
+    id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    admin_id    INT UNSIGNED NOT NULL,
+    action      VARCHAR(30)  NOT NULL,
+    target_type VARCHAR(20)  NOT NULL,
+    target_id   INT UNSIGNED NOT NULL,
+    before_data JSON,
+    after_data  JSON,
+    ip          VARCHAR(45)  NOT NULL,
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_admin_audit_logs_admin_id (admin_id),
+    KEY idx_admin_audit_logs_target (target_type, target_id),
+    CONSTRAINT fk_admin_audit_logs_admin FOREIGN KEY (admin_id) REFERENCES users (id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_0900_ai_ci;
+```
 
 ## 나중에 추가할 것
 

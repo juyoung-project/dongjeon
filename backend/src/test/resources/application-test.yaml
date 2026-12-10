@@ -1,0 +1,14 @@
+# 테스트 전용 프로필. 개발자마다 다른 application-local.yaml 없이도 웹 계층 테스트가 뜨도록 표시값만 둔다.
+app:
+  frontend-url: http://localhost:3012
+
+spring.security.oauth2.client.registration.kakao:
+  client-id: test-client-id
+  client-secret: test-client-secret
+
+kakao:
+  local:
+    rest-api-key: test-rest-api-key
+
+file:
+  storage-dir: ./build/test-uploads

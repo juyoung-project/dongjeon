@@ -1,7 +1,7 @@
 package app.dongjeon.domain.store.entity;
 
 import app.dongjeon.common.entity.BaseEntity;
-import app.dongjeon.common.geo.Coordinate;
+import app.dongjeon.common.geo.GeocodedAddress;
 import app.dongjeon.domain.user.entity.User;
 import jakarta.persistence.*;
 import lombok.Builder;
@@ -55,6 +55,10 @@ public class Store extends BaseEntity {
     @Column(name = "address_detail")
     private String addressDetail;
 
+    // 가게가 있는 법정동. 주소 변환 결과에 없으면 비어 있다.
+    @Column(name = "region_code")
+    private String regionCode;
+
     @Column
     private BigDecimal latitude;
 
@@ -76,7 +80,7 @@ public class Store extends BaseEntity {
     @Builder
     public Store(User user, String name, String businessNo, String ceoName, String phone, String businessHours,
                  String zipCode, String roadAddress, String jibunAddress, String addressDetail,
-                 BigDecimal latitude, BigDecimal longitude) {
+                 String regionCode, BigDecimal latitude, BigDecimal longitude) {
         this.user = user;
         this.name = name;
         this.businessNo = businessNo;
@@ -87,14 +91,15 @@ public class Store extends BaseEntity {
         this.roadAddress = roadAddress;
         this.jibunAddress = jibunAddress;
         this.addressDetail = addressDetail;
+        this.regionCode = regionCode;
         this.latitude = latitude;
         this.longitude = longitude;
         this.status = StoreStatus.ACTIVE;
     }
 
-    // coordinate 가 null 이면 기존 좌표를 유지한다(도로명 주소가 그대로일 때).
+    // location 이 null 이면 기존 좌표와 동을 유지한다(도로명 주소가 그대로일 때).
     public void update(String name, String phone, String businessHours, String zipCode, String roadAddress,
-                       String jibunAddress, String addressDetail, Coordinate coordinate) {
+                       String jibunAddress, String addressDetail, GeocodedAddress location) {
         this.name = name;
         this.phone = phone;
         this.businessHours = businessHours;
@@ -102,9 +107,18 @@ public class Store extends BaseEntity {
         this.roadAddress = roadAddress;
         this.jibunAddress = jibunAddress;
         this.addressDetail = addressDetail;
-        if (coordinate != null) {
-            this.latitude = coordinate.latitude();
-            this.longitude = coordinate.longitude();
+        if (location != null) {
+            this.latitude = location.coordinate().latitude();
+            this.longitude = location.coordinate().longitude();
+            this.regionCode = location.regionCode();
         }
+    }
+
+    public void suspend() {
+        this.status = StoreStatus.INACTIVE;
+    }
+
+    public void resume() {
+        this.status = StoreStatus.ACTIVE;
     }
 }

@@ -1,36 +1,97 @@
-// 백엔드 전단 API 가 생기기 전까지 임시 데이터(src/mocks)로 답한다. API 가 생기면 함수 본문만 client 호출로 바꾼다.
-import { categories, leafletCards } from "@/mocks/db";
-import type { Category, LeafletCardItem, LeafletSort } from "@/features/leaflets/types";
-import type { Region } from "@/features/region/regions";
+import { client, unwrap } from "@/api/client";
+import { getDeviceId } from "@/lib/deviceId";
+import type {
+  Category,
+  LeafletCardItem,
+  LeafletDetail,
+  LeafletEventSource,
+  LeafletEventType,
+  LeafletSort,
+  SavedLeaflet,
+} from "@/features/leaflets/types";
 
-export interface NearbyLeafletQuery {
-  region: Region;
+export interface Coordinates {
+  lat: number;
+  lng: number;
+}
+
+export interface LeafletListQuery {
+  regionCode: string;
   // null 이면 전체 업종
   categoryCode: string | null;
   keyword: string;
   sort: LeafletSort;
+  // NEAR 정렬과 거리 표시에 쓴다. 요청 파라미터로만 보낸다.
+  position: Coordinates | null;
 }
 
-export async function getCategories(): Promise<Category[]> {
-  return categories.map((category) => ({ ...category }));
+export interface LeafletEventInput {
+  leafletId: number;
+  eventType: LeafletEventType;
+  source: LeafletEventSource | null;
+  distanceM: number | null;
 }
 
-// 임시 데이터는 동네와 관계없이 같은 목록을 돌려준다.
-export async function getNearbyLeaflets(query: NearbyLeafletQuery): Promise<LeafletCardItem[]> {
+export async function getCategoryList(): Promise<Category[]> {
+  return unwrap(client.get("/categories"));
+}
+
+export async function getLeafletList(
+  query: LeafletListQuery,
+  signal?: AbortSignal,
+): Promise<LeafletCardItem[]> {
   const keyword = query.keyword.trim();
-  const rows = leafletCards.filter(
-    (leaflet) =>
-      (query.categoryCode === null || leaflet.categoryCode === query.categoryCode) &&
-      (keyword === "" ||
-        [leaflet.title, leaflet.summary, leaflet.storeName].some((text) => text.includes(keyword))),
+  return unwrap(
+    client.get("/leaflets", {
+      params: {
+        regionCode: query.regionCode,
+        categoryCode: query.categoryCode ?? undefined,
+        keyword: keyword === "" ? undefined : keyword,
+        sort: query.sort,
+        lat: query.position?.lat,
+        lng: query.position?.lng,
+      },
+      signal,
+    }),
   );
-  const sorted = [...rows].sort((a, b) =>
-    query.sort === "due" ? a.endAt.localeCompare(b.endAt) : a.distanceM - b.distanceM,
-  );
-  return sorted.map((leaflet) => ({ ...leaflet }));
 }
 
-export async function setLeafletSaved(leafletId: number, saved: boolean): Promise<void> {
-  const leaflet = leafletCards.find((row) => row.id === leafletId);
-  if (leaflet) leaflet.saved = saved;
+export async function getLeaflet(
+  leafletId: number,
+  position: Coordinates | null,
+): Promise<LeafletDetail> {
+  return unwrap(
+    client.get(`/leaflets/${leafletId}`, {
+      params: { lat: position?.lat, lng: position?.lng },
+    }),
+  );
+}
+
+// 기록 실패가 화면 동작을 막지 않도록 오류를 삼킨다.
+export async function recordLeafletEvent(event: LeafletEventInput): Promise<void> {
+  try {
+    await client.post("/leaflet-events", {
+      eventId: crypto.randomUUID(),
+      deviceId: getDeviceId(),
+      ...event,
+    });
+  } catch {
+    return;
+  }
+}
+
+export async function saveLeaflet(leafletId: number): Promise<void> {
+  await unwrap(
+    client.put(`/leaflets/${leafletId}/save`, null, { headers: { "X-Device-Id": getDeviceId() } }),
+  );
+}
+
+export async function unsaveLeaflet(leafletId: number): Promise<void> {
+  await unwrap(
+    client.delete(`/leaflets/${leafletId}/save`, { headers: { "X-Device-Id": getDeviceId() } }),
+  );
+}
+
+export async function getSavedLeafletList(): Promise<SavedLeaflet[]> {
+  return unwrap(client.get("/users/me/saved-leaflets"));
 }

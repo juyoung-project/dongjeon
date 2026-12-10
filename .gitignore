@@ -63,3 +63,9 @@ GEMINI.md
 .gemini/
 .cursor/
 .codex/
+
+### 업로드 파일 ###
+backend/uploads/
+
+### 개발자별 로컬 설정 (템플릿: application-local.example.yaml) ###
+backend/src/main/resources/application-local.yaml

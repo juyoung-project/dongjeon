@@ -1,7 +1,14 @@
 package app.dongjeon.domain.store.repository;
 
 import app.dongjeon.domain.store.entity.Store;
+import jakarta.persistence.LockModeType;
+import app.dongjeon.domain.store.entity.StoreStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 
@@ -9,4 +16,31 @@ public interface StoreRepository extends JpaRepository<Store, Integer> {
     boolean existsByBusinessNo(String businessNo);
 
     Optional<Store> findByUser_Id(Integer userId);
+
+    // 가게 상태를 판단하거나 바꾸는 쓰기용. 잠금 읽기는 스냅샷이 아닌 최신 행을 돌려준다.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from Store s where s.id = :id and s.deletedAt is null")
+    Optional<Store> findByIdForUpdate(@Param("id") Integer id);
+
+    // 사장님 수정이 관리자 정지와 겹쳐도 정지 상태를 덮어쓰지 않도록 수정 시 잠금 읽기로 가져온다.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from Store s where s.user.id = :userId and s.deletedAt is null")
+    Optional<Store> findByUserIdForUpdate(@Param("userId") Integer userId);
+
+    // keyword 가 null 이면 이름 조건을 두지 않는다. businessNo 는 정규화된 사업자번호일 때만 채운다.
+    @Query(value = """
+            select s from Store s join fetch s.user
+            where s.deletedAt is null
+              and (:keyword is null or s.name like concat('%', :keyword, '%') or s.businessNo = :businessNo)
+              and (:status is null or s.status = :status)
+            order by s.id desc
+            """,
+            countQuery = """
+                    select count(s) from Store s
+                    where s.deletedAt is null
+                      and (:keyword is null or s.name like concat('%', :keyword, '%') or s.businessNo = :businessNo)
+                      and (:status is null or s.status = :status)
+                    """)
+    Page<Store> searchStores(@Param("keyword") String keyword, @Param("businessNo") String businessNo,
+                             @Param("status") StoreStatus status, Pageable pageable);
 }

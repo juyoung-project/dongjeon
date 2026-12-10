@@ -57,7 +57,7 @@ export function StoreEditPage() {
   }
 
   return (
-    <OwnerLayout storeName={store?.name}>
+    <OwnerLayout storeName={store?.name} suspended={store?.status === "INACTIVE"}>
       <div className="mx-auto w-full max-w-lg space-y-6">
         <div className="space-y-1">
           <h1 className="text-2xl font-bold tracking-tight">가게 정보</h1>

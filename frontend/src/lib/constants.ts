@@ -5,12 +5,20 @@ export const ROUTES = {
   signup: "/signup",
   // 소셜 로그인 후 백엔드가 토큰을 fragment 로 붙여 돌려보내는 주소. 백엔드 OAuth2LoginSuccessHandler 와 같아야 한다.
   oauthCallback: "/oauth/callback",
+  leafletDetail: "/leaflets/:leafletId",
+  saved: "/saved",
   owner: "/owner",
   ownerLeafletNew: "/owner/leaflets/new",
+  ownerLeafletEdit: "/owner/leaflets/:leafletId/edit",
   ownerStore: "/owner/store",
   ownerStoreNew: "/owner/store/new",
   admin: "/admin",
   adminReviews: "/admin/reviews",
+  adminStores: "/admin/stores",
 } as const;
+
+export const leafletDetailPath = (id: number): string => `/leaflets/${id}`;
+
+export const ownerLeafletEditPath = (id: number): string => `/owner/leaflets/${id}/edit`;
 
 export const SESSION_EXPIRED_EVENT = "dongjeon:session-expired";

@@ -100,7 +100,11 @@ export function LoginPage() {
               <p className="text-xs text-destructive">{errors.password.message}</p>
             )}
           </div>
-          <Button type="submit" disabled={isSubmitting} className="w-full">
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            className="bg-brand text-foreground hover:bg-brand/85 w-full"
+          >
             {isSubmitting ? "로그인 중..." : "로그인"}
           </Button>
         </form>

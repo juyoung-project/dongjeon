@@ -1,23 +1,30 @@
+# 모든 환경 공통 설정. 환경마다 다른 값(DB, 키, 주소)은 application-{profile}.yaml 에 둔다.
 spring:
-  # 실행 디렉터리 기준 경로라 bootRun 에서는 backend/.env 를 읽는다. OS 환경변수가 이 파일보다 우선한다.
-  config:
-    import: optional:file:./.env[.properties]
   application:
     name: dongjeon
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:local}
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 60MB
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     # 외부 API를 기다리는 동안 DB 연결을 잡지 않기 위해 끈다. 지연 로딩은 트랜잭션 안에서만 가능하다.
     open-in-view: false
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+    properties:
+      hibernate:
+        default_batch_fetch_size: 100
   security:
     oauth2:
       client:
         registration:
           kakao:
-            # 카카오 개발자 콘솔의 REST API 키와 Client Secret. Spring 은 client-id 가 비어 있으면 기동하지 않으므로,
-            # 키 없이도 다른 기능을 개발할 수 있게 표시값을 기본으로 둔다(이 값으로는 카카오 로그인이 실패한다).
-            client-id: ${KAKAO_CLIENT_ID:not-configured}
-            client-secret: ${KAKAO_CLIENT_SECRET:}
+            # client-id·client-secret 은 환경마다 카카오 앱이 달라 프로필 파일에 둔다.
             client-authentication-method: client_secret_post
             authorization-grant-type: authorization_code
             redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
@@ -34,14 +41,13 @@ spring:
 server:
   port: 8078
 
-app:
-  # 소셜 로그인을 마친 뒤 돌아갈 프론트 주소
-  frontend-url: ${APP_FRONTEND_URL:http://localhost:3012}
+jwt:
+  # 24시간. 쓰는 동안에는 JwtAuthFilter 가 남은 시간이 절반 아래면 새 토큰을 내려 연장한다.
+  expiration: ${JWT_EXPIRATION:86400000}
 
 kakao:
   local:
     base-url: https://dapi.kakao.com
-    # 카카오 로그인과 같은 앱의 REST API 키
-    rest-api-key: ${KAKAO_CLIENT_ID:not-configured}
+    # rest-api-key 는 프로필 파일에 둔다(카카오 로그인과 같은 앱의 REST API 키).
     connect-timeout: 2s
     read-timeout: 3s

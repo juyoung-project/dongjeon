@@ -94,3 +94,20 @@
     letter-spacing: -0.01em;
   }
 }
+
+/* 하트를 눌러 저장할 때 한 번 튀어 오른다. 움직임 줄이기 설정에서는 motion-safe 로 쓰지 않는다. */
+@theme {
+  --animate-heart-pop: heart-pop 320ms cubic-bezier(0.3, 1.6, 0.6, 1);
+}
+
+@keyframes heart-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.28);
+  }
+  100% {
+    transform: scale(1);
+  }
+}

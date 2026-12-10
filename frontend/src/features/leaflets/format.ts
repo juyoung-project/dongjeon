@@ -44,3 +44,8 @@ export function distanceLabel(meters: number): string {
 export function walkLabel(meters: number): string {
   return `걸어서 ${Math.max(1, Math.round(meters / WALK_METERS_PER_MINUTE))}분`;
 }
+
+// 시작한 날부터 오늘까지 지난 날 수. 오늘 시작하면 0.
+export function daysSince(startAt: string): number {
+  return dayNumber(todayString()) - dayNumber(startAt);
+}

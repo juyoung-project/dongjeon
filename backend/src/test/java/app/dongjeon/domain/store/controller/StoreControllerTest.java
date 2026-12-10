@@ -140,7 +140,7 @@ class StoreControllerTest {
     @Test
     void getMyStore_merchant_ok() throws Exception {
         when(storeService.getMyStore(1)).thenReturn(new StoreResponse(10, "동전상회", "1234567890", "홍길동",
-                "0421234567", "09:00-18:00", "34111", "대전 유성구 대학로 99", null, "1층", StoreStatus.ACTIVE));
+                "0421234567", "09:00-18:00", "34111", "대전 유성구 대학로 99", null, "1층", "3020011100", StoreStatus.ACTIVE));
 
         mockMvc.perform(withRole(get("/api/v1/stores/me"), UserRole.MERCHANT))
                 .andExpect(status().isOk())

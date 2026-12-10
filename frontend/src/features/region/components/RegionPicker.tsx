@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
-import { Check, ChevronLeft, Search, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronLeft, ChevronRight, MapPin, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getServiceRegions } from "@/features/region/api";
 import {
+  DEFAULT_REGION,
   MAX_REGIONS,
   groupRegions,
   regionLabel,
@@ -16,18 +17,26 @@ interface RegionPickerProps {
   onClose: () => void;
 }
 
-// 좁은 화면은 전체 화면(앱 시안), 넓은 화면은 홈 안의 펼침 영역(웹 시안)으로 보인다.
+// 전국 검색은 결과가 수천 개가 될 수 있어 앞쪽만 보여 준다.
 const SEARCH_LIMIT = 100;
 
+// 둘러보기는 시도 → 시군구 → 동을 한 단계씩 보여 준다. null 이면 둘러보기가 아니라 근처 동네를 보여 준다.
+type BrowseStep =
+  { level: "sido" } | { level: "group"; sido: string } | { level: "dong"; group: RegionGroup };
+
+const groupOf = (groups: RegionGroup[], region: Region): RegionGroup | undefined =>
+  groups.find((g) => g.sido === region.sido && g.name === (region.sigungu ?? region.sido));
+
+// 좁은 화면은 전체 화면 목록(앱 시안), 넓은 화면은 홈 안의 펼침 영역에 알약 버튼(웹 시안)으로 보인다.
 export function RegionPicker({ onClose }: RegionPickerProps) {
   const savedRegions = useRegionStore((s) => s.regions);
   const setRegions = useRegionStore((s) => s.setRegions);
   const [picked, setPicked] = useState<Region[]>(savedRegions);
   const [groups, setGroups] = useState<RegionGroup[] | null>(null);
   const [loadError, setLoadError] = useState(false);
-  const [sido, setSido] = useState(savedRegions[0]?.sido ?? null);
-  const [groupName, setGroupName] = useState<string | null>(null);
   const [keyword, setKeyword] = useState("");
+  const [browse, setBrowse] = useState<BrowseStep | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     getServiceRegions()
@@ -35,12 +44,10 @@ export function RegionPicker({ onClose }: RegionPickerProps) {
       .catch(() => setLoadError(true));
   }, []);
 
-  const sidos = [...new Set(groups?.map((g) => g.sido) ?? [])];
-  const currentSido = sido !== null && sidos.includes(sido) ? sido : (sidos[0] ?? null);
-  const sidoGroups = groups?.filter((g) => g.sido === currentSido) ?? [];
-  const savedGroup = savedRegions[0]?.sigungu ?? savedRegions[0]?.sido;
-  const group =
-    sidoGroups.find((g) => g.name === (groupName ?? savedGroup)) ?? sidoGroups[0] ?? null;
+  // 대부분 동 이름을 알고 있어 검색부터 쓰게 한다. 좁은 화면은 키보드가 목록을 가리므로 자동으로 열지 않는다.
+  useEffect(() => {
+    if (window.matchMedia("(min-width: 768px)").matches) searchRef.current?.focus();
+  }, []);
 
   const isPicked = (region: Region) => picked.some((p) => p.code === region.code);
 
@@ -53,16 +60,186 @@ export function RegionPicker({ onClose }: RegionPickerProps) {
     );
 
   const trimmed = keyword.trim();
-  // 전국 검색은 결과가 수천 개가 될 수 있어 앞쪽만 보여 준다.
   const matches = trimmed
     ? (groups ?? []).flatMap((g) => g.regions.filter((region) => region.dong.includes(trimmed)))
     : [];
-  const options: Region[] = trimmed ? matches.slice(0, SEARCH_LIMIT) : (group?.regions ?? []);
+
+  const anchor = picked[0] ?? savedRegions[0] ?? DEFAULT_REGION;
+  const nearbyGroup = groups ? groupOf(groups, anchor) : undefined;
+  const sidos = [...new Set(groups?.map((g) => g.sido) ?? [])];
 
   const confirm = () => {
     setRegions(picked);
     onClose();
   };
+
+  const regionButton = (region: Region, withArea: boolean) => {
+    const on = isPicked(region);
+    return (
+      <button
+        key={region.code}
+        type="button"
+        onClick={() => toggle(region)}
+        aria-pressed={on}
+        className={cn(
+          "flex min-h-14 shrink-0 cursor-pointer items-center justify-between border-b border-[#F3F3F1] px-5 text-left text-base md:min-h-11 md:rounded-full md:border md:px-4 md:text-[15px]",
+          on
+            ? "bg-brand-tint font-bold md:border-brand md:bg-brand"
+            : "bg-background md:border-border md:hover:bg-muted",
+        )}
+      >
+        <span>
+          {withArea && (
+            <span className="mr-1 font-normal text-muted-foreground">
+              {region.sido} {region.sigungu}
+            </span>
+          )}
+          {region.dong}
+        </span>
+        <span
+          className={cn(
+            "ml-3 flex size-6 shrink-0 items-center justify-center rounded-full md:hidden",
+            on ? "bg-point" : "border-[1.5px] border-input",
+          )}
+        >
+          {on && <Check className="size-4 text-white" strokeWidth={3} aria-hidden />}
+        </span>
+      </button>
+    );
+  };
+
+  const stepButton = (label: string, onClick: () => void, key: string) => (
+    <button
+      key={key}
+      type="button"
+      onClick={onClick}
+      className="flex min-h-14 shrink-0 cursor-pointer items-center justify-between border-b border-[#F3F3F1] px-5 text-left text-base md:min-h-11 md:gap-1 md:rounded-full md:border md:border-border md:px-4 md:text-[15px] md:hover:bg-muted"
+    >
+      {label}
+      <ChevronRight className="size-5 text-muted-foreground md:size-4" aria-hidden />
+    </button>
+  );
+
+  const sectionTitle =
+    "px-5 pt-5 pb-2 text-sm font-bold text-secondary-foreground md:w-full md:px-0 md:pt-0 md:pb-0";
+  const optionArea = "flex flex-col md:flex-row md:flex-wrap md:gap-2";
+
+  let body;
+  if (loadError) {
+    body = (
+      <p className="px-5 py-6 text-sm text-destructive md:px-0">
+        동네 목록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.
+      </p>
+    );
+  } else if (groups === null) {
+    body = (
+      <p className="px-5 py-6 text-sm text-muted-foreground md:px-0">
+        동네 목록을 불러오는 중이에요.
+      </p>
+    );
+  } else if (trimmed) {
+    body = (
+      <>
+        <p className={sectionTitle}>
+          {matches.length === 0
+            ? "찾는 동네가 없어요. 동 이름을 다시 확인해 주세요."
+            : `검색 결과 ${matches.length}곳`}
+        </p>
+        <div className={optionArea}>
+          {matches.slice(0, SEARCH_LIMIT).map((r) => regionButton(r, true))}
+        </div>
+        {matches.length > SEARCH_LIMIT && (
+          <p className="px-5 py-4 text-[13px] text-muted-foreground md:px-0">
+            {matches.length - SEARCH_LIMIT}곳이 더 있어요. 동 이름을 더 적어 주세요.
+          </p>
+        )}
+      </>
+    );
+  } else if (browse === null) {
+    body = (
+      <>
+        {nearbyGroup && (
+          <>
+            <p className={cn(sectionTitle, "flex items-center gap-1.5")}>
+              <MapPin className="size-4 text-point" aria-hidden />
+              {nearbyGroup.sido === nearbyGroup.name
+                ? nearbyGroup.name
+                : `${nearbyGroup.sido} ${nearbyGroup.name}`}
+            </p>
+            <div className={optionArea}>
+              {nearbyGroup.regions.map((r) => regionButton(r, false))}
+            </div>
+          </>
+        )}
+        <div className="md:pt-2">
+          {stepButton("다른 지역에서 고르기", () => setBrowse({ level: "sido" }), "browse")}
+        </div>
+      </>
+    );
+  } else {
+    const crumbs: { label: string; step: BrowseStep | null }[] = [
+      { label: "근처 동네", step: null },
+    ];
+    if (browse.level !== "sido") crumbs.push({ label: "전국", step: { level: "sido" } });
+    if (browse.level === "dong")
+      crumbs.push({ label: browse.group.sido, step: { level: "group", sido: browse.group.sido } });
+    const current =
+      browse.level === "sido" ? "전국" : browse.level === "group" ? browse.sido : browse.group.name;
+
+    body = (
+      <>
+        <nav
+          aria-label="지역 단계"
+          className="flex flex-wrap items-center gap-1 px-5 pt-4 pb-2 text-sm md:w-full md:px-0 md:pt-0 md:pb-0"
+        >
+          {crumbs.map((crumb) => (
+            <span key={crumb.label} className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setBrowse(crumb.step)}
+                className="min-h-9 cursor-pointer rounded-md px-1 text-secondary-foreground underline-offset-4 hover:underline"
+              >
+                {crumb.label}
+              </button>
+              <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />
+            </span>
+          ))}
+          <span className="px-1 font-bold" aria-current="page">
+            {current}
+          </span>
+        </nav>
+        <div className={optionArea}>
+          {browse.level === "sido" &&
+            sidos.map((sido) =>
+              stepButton(
+                sido,
+                () => {
+                  // 세종처럼 시군구가 없는 시도는 묶음이 하나뿐이라 바로 동으로 간다.
+                  const sidoGroups = groups.filter((g) => g.sido === sido);
+                  setBrowse(
+                    sidoGroups.length === 1
+                      ? { level: "dong", group: sidoGroups[0] }
+                      : { level: "group", sido },
+                  );
+                },
+                sido,
+              ),
+            )}
+          {browse.level === "group" &&
+            groups
+              .filter((g) => g.sido === browse.sido)
+              .map((g) =>
+                stepButton(
+                  g.name,
+                  () => setBrowse({ level: "dong", group: g }),
+                  `${g.sido} ${g.name}`,
+                ),
+              )}
+          {browse.level === "dong" && browse.group.regions.map((r) => regionButton(r, false))}
+        </div>
+      </>
+    );
+  }
 
   return (
     <section
@@ -84,114 +261,36 @@ export function RegionPicker({ onClose }: RegionPickerProps) {
             집이랑 회사처럼 {MAX_REGIONS}곳까지 고를 수 있어요
           </span>
         </div>
-        <label className="flex h-[50px] items-center gap-2.5 rounded-[14px] bg-muted px-4 md:h-11 md:w-72">
+        <label className="flex h-[50px] items-center gap-2.5 rounded-[14px] bg-muted px-4 focus-within:ring-2 focus-within:ring-ring md:h-11 md:w-80">
           <Search className="size-5 text-muted-foreground" aria-hidden />
           <span className="sr-only">동 이름 검색</span>
           <input
-            type="search"
+            ref={searchRef}
+            type="text"
+            enterKeyHint="search"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             placeholder="동 이름 검색 (예: 둔산동)"
             className="min-w-0 flex-1 bg-transparent text-base outline-none"
           />
+          {keyword && (
+            <button
+              type="button"
+              onClick={() => {
+                setKeyword("");
+                searchRef.current?.focus();
+              }}
+              aria-label="검색어 지우기"
+              className="flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-background"
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          )}
         </label>
       </div>
 
-      <div className="flex min-h-0 flex-1 border-t md:flex-col md:gap-3 md:border-0">
-        {!trimmed && (
-          <div className="flex w-28 shrink-0 flex-col overflow-y-auto bg-[#F7F7F5] md:w-auto md:flex-row md:flex-wrap md:gap-2 md:bg-transparent">
-            <label className="px-3 pt-3 pb-1.5 md:p-0">
-              <span className="sr-only">시도</span>
-              <select
-                value={currentSido ?? ""}
-                onChange={(e) => {
-                  setSido(e.target.value);
-                  setGroupName(null);
-                }}
-                className="h-10 w-full rounded-lg border bg-background px-2 text-sm md:h-11 md:rounded-full md:px-4 md:text-[15px]"
-              >
-                {sidos.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {sidoGroups.map((g) => (
-              <button
-                key={`${g.sido} ${g.name}`}
-                type="button"
-                onClick={() => setGroupName(g.name)}
-                aria-pressed={g === group}
-                className={cn(
-                  "min-h-[54px] cursor-pointer px-4 text-left text-base md:min-h-11 md:rounded-full md:border md:text-[15px]",
-                  g === group
-                    ? "bg-background font-bold shadow-[inset_3px_0_0_#FFB020] md:border-primary md:bg-primary md:text-primary-foreground md:shadow-none"
-                    : "text-secondary-foreground md:bg-background md:text-foreground",
-                )}
-              >
-                {g.name}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto md:flex-row md:flex-wrap md:gap-2 md:border-t md:border-dashed md:pt-3.5">
-          {loadError && (
-            <p className="px-5 py-6 text-sm text-destructive md:px-0">
-              동네 목록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.
-            </p>
-          )}
-          {!loadError && groups === null && (
-            <p className="px-5 py-6 text-sm text-muted-foreground md:px-0">
-              동네 목록을 불러오는 중이에요.
-            </p>
-          )}
-          {groups !== null && options.length === 0 && (
-            <p className="px-5 py-6 text-sm text-muted-foreground md:px-0">
-              {trimmed ? "찾는 동네가 없어요." : "아직 서비스하는 동네가 없어요."}
-            </p>
-          )}
-          {matches.length > SEARCH_LIMIT && (
-            <p className="order-last px-5 py-4 text-[13px] text-muted-foreground md:w-full md:px-0">
-              {matches.length - SEARCH_LIMIT}곳이 더 있어요. 동 이름을 더 적어 주세요.
-            </p>
-          )}
-          {options.map((region) => {
-            const on = isPicked(region);
-            return (
-              <button
-                key={region.code}
-                type="button"
-                onClick={() => toggle(region)}
-                aria-pressed={on}
-                className={cn(
-                  "flex min-h-14 cursor-pointer items-center justify-between border-b border-[#F3F3F1] px-5 text-left text-base md:min-h-11 md:rounded-full md:border md:px-4 md:text-[15px]",
-                  on
-                    ? "bg-brand-tint font-bold md:border-brand md:bg-brand"
-                    : "bg-background md:border-border",
-                )}
-              >
-                <span>
-                  {trimmed && (
-                    <span className="mr-1 text-muted-foreground">
-                      {region.sido} {region.sigungu}
-                    </span>
-                  )}
-                  {region.dong}
-                </span>
-                <span
-                  className={cn(
-                    "ml-3 flex size-6 items-center justify-center rounded-full md:hidden",
-                    on ? "bg-point" : "border-[1.5px] border-input",
-                  )}
-                >
-                  {on && <Check className="size-4 text-white" strokeWidth={3} aria-hidden />}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto border-t md:max-h-80 md:gap-3 md:border-t md:border-dashed md:pt-4">
+        {body}
       </div>
 
       <div className="flex flex-col gap-3 border-t px-5 pt-3.5 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:flex-row md:items-center md:px-0 md:pt-4 md:pb-0">
@@ -199,6 +298,9 @@ export function RegionPicker({ onClose }: RegionPickerProps) {
           <span className="text-sm font-bold text-secondary-foreground">
             내 동네 {picked.length}/{MAX_REGIONS}
           </span>
+          {picked.length === 0 && (
+            <span className="text-sm text-muted-foreground">위에서 동네를 골라 주세요</span>
+          )}
           {picked.map((region) => (
             <button
               key={region.code}
@@ -220,7 +322,7 @@ export function RegionPicker({ onClose }: RegionPickerProps) {
             size="lg"
             onClick={confirm}
             disabled={picked.length === 0}
-            className="h-[54px] flex-1 text-[17px] font-bold md:h-12 md:flex-none md:text-base"
+            className="bg-brand text-foreground hover:bg-brand/85 h-[54px] flex-1 text-[17px] font-bold md:h-12 md:flex-none md:text-base"
           >
             이 동네로 볼게요
           </Button>

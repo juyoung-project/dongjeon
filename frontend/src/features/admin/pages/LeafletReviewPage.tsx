@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { approveReview, getReviewQueue, rejectReview } from "@/features/admin/api";
 import type { ReviewQueueItem } from "@/features/admin/types";
-import { getCategories } from "@/features/leaflets/api";
-import { distanceLabel, periodLabel } from "@/features/leaflets/format";
+import { getCategoryList } from "@/features/leaflets/api";
+import { periodLabel } from "@/features/leaflets/format";
 import { LeafletThumb } from "@/features/leaflets/components/LeafletThumb";
 import { REJECT_REASON_LABELS, type Category, type RejectReason } from "@/features/leaflets/types";
+import { isApiError } from "@/api/errors";
 import { cn } from "@/lib/utils";
 
 const REJECT_REASONS = Object.keys(REJECT_REASON_LABELS) as RejectReason[];
@@ -34,12 +35,13 @@ export function LeafletReviewPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [reason, setReason] = useState<RejectReason | null>(null);
   const [memo, setMemo] = useState("");
+  const [photoIndex, setPhotoIndex] = useState(0);
   const [doneCount, setDoneCount] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([getReviewQueue(), getCategories()])
+    Promise.all([getReviewQueue(), getCategoryList()])
       .then(([queueResult, categoryResult]) => {
         setQueue(queueResult);
         setCategories(categoryResult);
@@ -48,38 +50,52 @@ export function LeafletReviewPage() {
   }, []);
 
   const current = queue?.find((item) => item.reviewId === selectedId) ?? queue?.[0];
+  const photos = current?.imageUrls ?? [];
+  const photo = photos[photoIndex] ?? photos[0];
   const categoryName = categories.find((c) => c.code === current?.categoryCode)?.name;
 
   const select = (reviewId: number) => {
     setSelectedId(reviewId);
     setReason(null);
     setMemo("");
+    setPhotoIndex(0);
   };
 
   // 처리한 건을 빼고 바로 다음 건을 연다("승인하고 다음").
-  const finish = (item: ReviewQueueItem, message: string) => {
+  const removeFromQueue = (item: ReviewQueueItem) => {
     const rest = (queue ?? []).filter((row) => row.reviewId !== item.reviewId);
     setQueue(rest);
     setSelectedId(rest[0]?.reviewId ?? null);
     setReason(null);
     setMemo("");
+    setPhotoIndex(0);
+  };
+
+  const finish = (item: ReviewQueueItem, message: string) => {
+    removeFromQueue(item);
     setDoneCount((count) => count + 1);
     toast(message);
   };
 
-  const run = async (action: () => Promise<void>) => {
+  // 이미 처리됐거나 가게가 정지된 건은 목록에서 뺀다. 끝나는 날짜가 지난 건(RPE409)은 반려해야 하므로 남긴다.
+  const run = async (item: ReviewQueueItem, action: () => Promise<void>) => {
     setBusy(true);
     try {
       await action();
-    } catch {
-      toast("처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+    } catch (e) {
+      if (isApiError(e) && e.status === 409) {
+        if (e.code !== "RPE409") removeFromQueue(item);
+        toast(e.message);
+      } else {
+        toast("처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+      }
     } finally {
       setBusy(false);
     }
   };
 
   const approve = (item: ReviewQueueItem) =>
-    run(async () => {
+    run(item, async () => {
       await approveReview(item.reviewId);
       finish(item, `승인했어요 · 「${item.title}」이 이웃에게 보이기 시작해요`);
     });
@@ -93,7 +109,7 @@ export function LeafletReviewPage() {
       toast("기타 사유는 설명을 적어 주세요.");
       return;
     }
-    return run(async () => {
+    return run(item, async () => {
       await rejectReview(item.reviewId, { reason, memo: memo.trim() || null });
       finish(item, `반려했어요 · 사장님에게 "${REJECT_REASON_LABELS[reason]}" 사유를 보냈어요`);
     });
@@ -163,6 +179,11 @@ export function LeafletReviewPage() {
                 >
                   {item.firstLeaflet ? "첫 등록 업체" : "일반"}
                 </span>
+                {item.reReview && (
+                  <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-bold text-secondary-foreground">
+                    게시 중 수정
+                  </span>
+                )}
               </button>
             );
           })}
@@ -171,22 +192,45 @@ export function LeafletReviewPage() {
         {current && (
           <section className="flex min-w-0 flex-1 flex-col gap-5 rounded-[18px] border p-6">
             <div className="flex flex-col gap-6 sm:flex-row">
-              {current.imageUrl ? (
-                <img
-                  src={current.imageUrl}
-                  alt="전단 원본"
-                  className="aspect-[4/5] w-full max-w-[280px] rounded-xl border object-contain sm:w-[220px]"
-                />
-              ) : (
-                <LeafletThumb
-                  categoryCode={current.categoryCode}
-                  summary={current.summary}
-                  className="aspect-[4/5] w-full max-w-[280px] rounded-xl border p-5 text-[34px] sm:w-[220px]"
-                />
-              )}
+              <div className="flex w-full max-w-[280px] flex-col gap-2 sm:w-[220px] sm:shrink-0">
+                {photo ? (
+                  <img
+                    src={photo}
+                    alt="전단 원본"
+                    className="aspect-[4/5] w-full rounded-xl border object-contain"
+                  />
+                ) : (
+                  <LeafletThumb
+                    categoryCode={current.categoryCode}
+                    summary={current.summary}
+                    className="aspect-[4/5] w-full rounded-xl border p-5 text-[34px]"
+                  />
+                )}
+                {photos.length > 1 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {photos.map((url, index) => (
+                      <button
+                        key={url}
+                        type="button"
+                        onClick={() => setPhotoIndex(index)}
+                        aria-label={`사진 ${index + 1}`}
+                        aria-pressed={url === photo}
+                        className={cn(
+                          "size-12 cursor-pointer overflow-hidden rounded-lg border-2",
+                          url === photo ? "border-brand" : "border-border",
+                        )}
+                      >
+                        <img src={url} alt="" className="size-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <div className="flex flex-1 flex-col gap-3.5">
-                <span className="text-[13px] text-muted-foreground">
-                  {current.storeName} · {current.storeAddress}
+                <span className="flex flex-wrap gap-x-2.5 text-[13px] text-muted-foreground">
+                  <span>{current.storeName}</span>
+                  <span>{current.storeAddress}</span>
+                  {current.storePhone && <span>{current.storePhone}</span>}
                 </span>
                 <h2 className="text-xl font-bold">사장님이 입력한 내용</h2>
                 <dl className="grid grid-cols-[88px_1fr] gap-x-3 gap-y-2.5 text-[15px]">
@@ -204,8 +248,8 @@ export function LeafletReviewPage() {
                   )}
                   <dt className="text-muted-foreground">기간</dt>
                   <dd>{periodLabel(current.startAt, current.endAt)}</dd>
-                  <dt className="text-muted-foreground">보여줄 거리</dt>
-                  <dd>가게에서 {distanceLabel(current.radiusM)}</dd>
+                  <dt className="text-muted-foreground">노출 동네</dt>
+                  <dd>{current.regions.map((region) => region.name).join(", ")}</dd>
                   {current.linkUrl && (
                     <>
                       <dt className="text-muted-foreground">링크</dt>
@@ -213,13 +257,13 @@ export function LeafletReviewPage() {
                     </>
                   )}
                 </dl>
-                <div className="flex flex-col gap-1.5 rounded-xl border px-3.5 py-3 text-sm">
+                <div className="flex flex-col gap-1.5 rounded-xl bg-muted px-4 py-3.5 text-sm">
                   <span className="font-bold">확인할 것</span>
-                  {CHECKLIST.map((line) => (
-                    <span key={line} className="text-secondary-foreground">
-                      · {line}
-                    </span>
-                  ))}
+                  <ul className="flex list-disc flex-col gap-1 pl-4 text-secondary-foreground">
+                    {CHECKLIST.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
                 </div>
               </div>
             </div>
@@ -262,11 +306,14 @@ export function LeafletReviewPage() {
                   />
                 </label>
               )}
+              {reason === "ETC" && !memo.trim() && (
+                <span className="text-[13px] text-destructive">기타 사유는 내용을 적어주세요</span>
+              )}
               <div className="flex flex-wrap justify-end gap-2.5 pt-1">
                 <Button
                   variant="outline"
                   size="lg"
-                  disabled={busy}
+                  disabled={busy || (reason === "ETC" && !memo.trim())}
                   onClick={() => reject(current)}
                   className={cn(
                     "h-12 rounded-xl px-[22px] text-base font-bold",
@@ -279,7 +326,7 @@ export function LeafletReviewPage() {
                   size="lg"
                   disabled={busy}
                   onClick={() => approve(current)}
-                  className="h-12 rounded-xl bg-brand px-7 text-base font-bold text-foreground hover:bg-brand/80"
+                  className="bg-brand text-foreground hover:bg-brand/85 h-12 rounded-xl px-7 text-base font-bold"
                 >
                   승인하고 다음
                 </Button>
