@@ -19,7 +19,11 @@ import app.dongjeon.domain.leaflet.entity.LeafletReviewStatus;
 import app.dongjeon.domain.leaflet.entity.LeafletStatus;
 import app.dongjeon.domain.leaflet.repository.LeafletAttachmentRepository;
 import app.dongjeon.domain.leaflet.repository.LeafletRepository;
+import app.dongjeon.domain.leaflet.repository.LeafletIssueRepository;
 import app.dongjeon.domain.leaflet.repository.LeafletReviewRepository;
+import app.dongjeon.domain.leaflet.entity.LeafletIssue;
+import app.dongjeon.domain.leaflet.entity.LeafletIssueReason;
+import app.dongjeon.domain.leaflet.entity.LeafletIssueStatus;
 import app.dongjeon.domain.store.entity.Store;
 import app.dongjeon.domain.store.repository.StoreRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +61,7 @@ class LeafletServiceTest {
     private LeafletRepository leafletRepository;
     private LeafletAttachmentRepository attachmentRepository;
     private LeafletReviewRepository reviewRepository;
+    private LeafletIssueRepository issueRepository;
     private ImageProcessor imageProcessor;
     private FileStorage fileStorage;
     private LeafletService service;
@@ -65,22 +70,69 @@ class LeafletServiceTest {
     void setUp() {
         leafletWriter = mock(LeafletWriter.class);
         storeRepository = mock(StoreRepository.class);
-        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.of(Store.builder().build()));
+        when(storeRepository.findByIdAndUser_IdAndDeletedAtIsNull(12, 1)).thenReturn(Optional.of(Store.builder().build()));
         leafletRepository = mock(LeafletRepository.class);
         attachmentRepository = mock(LeafletAttachmentRepository.class);
         reviewRepository = mock(LeafletReviewRepository.class);
+        issueRepository = mock(LeafletIssueRepository.class);
         imageProcessor = mock(ImageProcessor.class);
         fileStorage = mock(FileStorage.class);
         Clock clock = Clock.fixed(TODAY.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
         service = new LeafletService(leafletWriter, storeRepository, leafletRepository, attachmentRepository, reviewRepository,
-                imageProcessor, fileStorage, clock);
+                issueRepository, imageProcessor, fileStorage, clock);
+    }
+
+    private static LeafletIssue handledIssue(Leaflet leaflet, LeafletIssueReason reason) {
+        LeafletIssue issue = LeafletIssue.builder().leaflet(leaflet).deviceId("d").reasonCode(reason).build();
+        issue.handle(LeafletIssueStatus.HANDLED, 9, LocalDateTime.of(2026, 12, 9, 9, 0), "내부 메모");
+        return issue;
+    }
+
+    @Test
+    void getMyLeafletList_hiddenReasonsFromHandled() {
+        Leaflet leaflet = leaflet(3, LeafletStatus.HIDDEN);
+        when(leafletRepository.findAllByStore_IdAndDeletedAtIsNullOrderByUpdatedAtDesc(12)).thenReturn(List.of(leaflet));
+        when(issueRepository.findAllByLeaflet_IdInAndStatusOrderByCreatedAtAscIdAsc(List.of(3), LeafletIssueStatus.HANDLED))
+                .thenReturn(List.of(handledIssue(leaflet, LeafletIssueReason.FALSE_INFO),
+                        handledIssue(leaflet, LeafletIssueReason.CLOSED),
+                        handledIssue(leaflet, LeafletIssueReason.FALSE_INFO)));
+
+        MyLeafletSummaryResponse response = service.getMyLeafletList(1, 12).get(0);
+
+        assertThat(response.hiddenReasons()).containsExactly(LeafletIssueReason.CLOSED, LeafletIssueReason.FALSE_INFO);
+    }
+
+    @Test
+    void getMyLeafletList_hiddenReasonsOnlyFromHandled() {
+        Leaflet ownerHidden = leaflet(3, LeafletStatus.HIDDEN);
+        Leaflet draft = leaflet(4, LeafletStatus.DRAFT);
+        when(leafletRepository.findAllByStore_IdAndDeletedAtIsNullOrderByUpdatedAtDesc(12))
+                .thenReturn(List.of(ownerHidden, draft));
+        when(issueRepository.findAllByLeaflet_IdInAndStatusOrderByCreatedAtAscIdAsc(List.of(3), LeafletIssueStatus.HANDLED))
+                .thenReturn(List.of());
+
+        List<MyLeafletSummaryResponse> responses = service.getMyLeafletList(1, 12);
+
+        assertThat(responses).allSatisfy(r -> assertThat(r.hiddenReasons()).isEmpty());
+        // 내림 단계 전단만, 처리(HANDLED)된 신고로만 찾는다. 문제없음(DISMISSED)은 사유가 되지 않는다.
+        verify(issueRepository).findAllByLeaflet_IdInAndStatusOrderByCreatedAtAscIdAsc(List.of(3), LeafletIssueStatus.HANDLED);
+    }
+
+    @Test
+    void getMyLeafletList_noHiddenLeaflet_skipsIssueQuery() {
+        Leaflet draft = leaflet(4, LeafletStatus.DRAFT);
+        when(leafletRepository.findAllByStore_IdAndDeletedAtIsNullOrderByUpdatedAtDesc(12)).thenReturn(List.of(draft));
+
+        service.getMyLeafletList(1, 12);
+
+        verifyNoInteractions(issueRepository);
     }
 
     @Test
     void createLeaflet_sixImages_rejectedBeforeProcessing() {
         List<MultipartFile> images = java.util.Collections.nCopies(6, file());
 
-        assertThatThrownBy(() -> service.createLeaflet(1, request(), images))
+        assertThatThrownBy(() -> service.createLeaflet(1, 12, request(), images))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.LEAFLET_IMAGE_LIMIT_EXCEEDED);
         verifyNoInteractions(imageProcessor, fileStorage, leafletWriter);
@@ -89,9 +141,9 @@ class LeafletServiceTest {
     @Test
     void createLeaflet_writerFails_deletesSavedFiles() {
         when(imageProcessor.processImage(any())).thenReturn(processed());
-        doThrow(new ApiException(ErrorType.STORE_NOT_FOUND)).when(leafletWriter).createLeaflet(any(), any(), any());
+        doThrow(new ApiException(ErrorType.STORE_NOT_FOUND)).when(leafletWriter).createLeaflet(any(), any(), any(), any());
 
-        assertThatThrownBy(() -> service.createLeaflet(1, request(), List.of(file(), file())))
+        assertThatThrownBy(() -> service.createLeaflet(1, 12, request(), List.of(file(), file())))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.STORE_NOT_FOUND);
 
@@ -107,7 +159,7 @@ class LeafletServiceTest {
         when(imageProcessor.processImage(any())).thenReturn(processed());
         doNothing().doThrow(new IllegalStateException("disk")).when(fileStorage).save(anyString(), any());
 
-        assertThatThrownBy(() -> service.createLeaflet(1, request(), List.of(file(), file())))
+        assertThatThrownBy(() -> service.createLeaflet(1, 12, request(), List.of(file(), file())))
                 .isInstanceOf(IllegalStateException.class);
 
         ArgumentCaptor<String> saved = ArgumentCaptor.forClass(String.class);
@@ -119,18 +171,18 @@ class LeafletServiceTest {
 
     @Test
     void getMyLeafletList_noStore_storeNotFound() {
-        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.empty());
+        when(storeRepository.findByIdAndUser_IdAndDeletedAtIsNull(12, 1)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.getMyLeafletList(1))
+        assertThatThrownBy(() -> service.getMyLeafletList(1, 12))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.STORE_NOT_FOUND);
     }
 
     @Test
     void getMyLeaflet_noStore_storeNotFound() {
-        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.empty());
+        when(storeRepository.findByIdAndUser_IdAndDeletedAtIsNull(12, 1)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.getMyLeaflet(1, 3))
+        assertThatThrownBy(() -> service.getMyLeaflet(1, 12, 3))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.STORE_NOT_FOUND);
     }
@@ -138,9 +190,9 @@ class LeafletServiceTest {
     @Test
     void createLeaflet_filePathFormat() {
         when(imageProcessor.processImage(any())).thenReturn(processed());
-        when(leafletWriter.createLeaflet(any(), any(), any())).thenReturn(5);
+        when(leafletWriter.createLeaflet(any(), any(), any(), any())).thenReturn(5);
 
-        Integer id = service.createLeaflet(1, request(), List.of(file()));
+        Integer id = service.createLeaflet(1, 12, request(), List.of(file()));
 
         ArgumentCaptor<String> path = ArgumentCaptor.forClass(String.class);
         verify(fileStorage).save(path.capture(), any());
@@ -150,9 +202,9 @@ class LeafletServiceTest {
 
     @Test
     void getMyLeaflet_otherOwner_notFound() {
-        when(leafletRepository.findByIdAndStore_User_IdAndDeletedAtIsNull(3, 1)).thenReturn(Optional.empty());
+        when(leafletRepository.findByIdAndStore_IdAndDeletedAtIsNull(3, 12)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.getMyLeaflet(1, 3))
+        assertThatThrownBy(() -> service.getMyLeaflet(1, 12, 3))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.LEAFLET_NOT_FOUND);
     }
@@ -160,13 +212,13 @@ class LeafletServiceTest {
     @Test
     void getMyLeafletList_rejected_showsLatestRejectReason() {
         Leaflet leaflet = leaflet(3, LeafletStatus.REJECTED);
-        when(leafletRepository.findAllByStore_User_IdAndDeletedAtIsNullOrderByUpdatedAtDesc(1)).thenReturn(List.of(leaflet));
+        when(leafletRepository.findAllByStore_IdAndDeletedAtIsNullOrderByUpdatedAtDesc(12)).thenReturn(List.of(leaflet));
         // 최근 순: 심사 취소 > 최근 반려 > 이전 반려
         when(reviewRepository.findAllByLeaflet_IdInOrderByIdDesc(List.of(3))).thenReturn(List.of(
                 review(leaflet, LeafletReviewStatus.REJECTED, LeafletRejectReason.BLURRY_IMAGE, "최근", LocalDateTime.of(2026, 12, 6, 9, 0)),
                 review(leaflet, LeafletReviewStatus.REJECTED, LeafletRejectReason.ETC, "이전", LocalDateTime.of(2026, 12, 1, 9, 0))));
 
-        MyLeafletSummaryResponse response = service.getMyLeafletList(1).get(0);
+        MyLeafletSummaryResponse response = service.getMyLeafletList(1, 12).get(0);
 
         assertThat(response.rejectReason()).isEqualTo(LeafletRejectReason.BLURRY_IMAGE);
         assertThat(response.rejectMemo()).isEqualTo("최근");
@@ -175,12 +227,12 @@ class LeafletServiceTest {
     @Test
     void getMyLeafletList_canceledReviewIgnoredForRequestedAt() {
         Leaflet leaflet = leaflet(3, LeafletStatus.DRAFT);
-        when(leafletRepository.findAllByStore_User_IdAndDeletedAtIsNullOrderByUpdatedAtDesc(1)).thenReturn(List.of(leaflet));
+        when(leafletRepository.findAllByStore_IdAndDeletedAtIsNullOrderByUpdatedAtDesc(12)).thenReturn(List.of(leaflet));
         when(reviewRepository.findAllByLeaflet_IdInOrderByIdDesc(List.of(3))).thenReturn(List.of(
                 review(leaflet, LeafletReviewStatus.CANCELED, null, null, LocalDateTime.of(2026, 12, 7, 9, 0)),
                 review(leaflet, LeafletReviewStatus.REJECTED, LeafletRejectReason.ETC, null, LocalDateTime.of(2026, 12, 1, 9, 0))));
 
-        MyLeafletSummaryResponse response = service.getMyLeafletList(1).get(0);
+        MyLeafletSummaryResponse response = service.getMyLeafletList(1, 12).get(0);
 
         assertThat(response.requestedAt()).isEqualTo(LocalDateTime.of(2026, 12, 1, 9, 0));
         assertThat(response.rejectReason()).isNull();
@@ -189,11 +241,11 @@ class LeafletServiceTest {
     @Test
     void getMyLeafletList_coverImageIsSortOrderZero() {
         Leaflet leaflet = leaflet(3, LeafletStatus.DRAFT);
-        when(leafletRepository.findAllByStore_User_IdAndDeletedAtIsNullOrderByUpdatedAtDesc(1)).thenReturn(List.of(leaflet));
+        when(leafletRepository.findAllByStore_IdAndDeletedAtIsNullOrderByUpdatedAtDesc(12)).thenReturn(List.of(leaflet));
         when(attachmentRepository.findAllByLeaflet_IdInAndDeletedAtIsNullOrderBySortOrderAsc(List.of(3))).thenReturn(List.of(
                 attachment(leaflet, "leaflets/a.jpg", 0), attachment(leaflet, "leaflets/b.jpg", 1)));
 
-        MyLeafletSummaryResponse response = service.getMyLeafletList(1).get(0);
+        MyLeafletSummaryResponse response = service.getMyLeafletList(1, 12).get(0);
 
         assertThat(response.coverImageUrl()).isEqualTo("/files/leaflets/a.jpg");
         assertThat(response.categoryCode()).isEqualTo("fitness");
@@ -204,10 +256,10 @@ class LeafletServiceTest {
         when(imageProcessor.processImage(any())).thenReturn(processed());
         LeafletUpdateRequest request = updateRequest(slot(11, null), slot(null, 0));
 
-        service.updateLeaflet(1, 5, request, List.of(file()));
+        service.updateLeaflet(1, 12, 5, request, List.of(file()));
 
         ArgumentCaptor<List<StoredImage>> stored = ArgumentCaptor.forClass(List.class);
-        verify(leafletWriter).updateLeaflet(org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(5),
+        verify(leafletWriter).updateLeaflet(org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(12), org.mockito.ArgumentMatchers.eq(5),
                 org.mockito.ArgumentMatchers.eq(request), stored.capture());
         assertThat(stored.getValue()).hasSize(1);
         assertThat(stored.getValue().get(0).filePath()).startsWith("leaflets/2026/12/").endsWith(".jpg");
@@ -216,9 +268,9 @@ class LeafletServiceTest {
     @Test
     void updateLeaflet_foreignAttachmentId_rejected() {
         when(imageProcessor.processImage(any())).thenReturn(processed());
-        doThrow(new ApiException(ErrorType.INVALID_REQUEST)).when(leafletWriter).updateLeaflet(any(), any(), any(), any());
+        doThrow(new ApiException(ErrorType.INVALID_REQUEST)).when(leafletWriter).updateLeaflet(any(), any(), any(), any(), any());
 
-        assertThatThrownBy(() -> service.updateLeaflet(1, 5, updateRequest(slot(99, null), slot(null, 0)), List.of(file())))
+        assertThatThrownBy(() -> service.updateLeaflet(1, 12, 5, updateRequest(slot(99, null), slot(null, 0)), List.of(file())))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.INVALID_REQUEST);
 
@@ -257,7 +309,7 @@ class LeafletServiceTest {
         LeafletUpdateRequest request = updateRequest(slot(1, null), slot(2, null), slot(3, null), slot(4, null),
                 slot(5, null), slot(6, null));
 
-        assertThatThrownBy(() -> service.updateLeaflet(1, 5, request, List.of()))
+        assertThatThrownBy(() -> service.updateLeaflet(1, 12, 5, request, List.of()))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.LEAFLET_IMAGE_LIMIT_EXCEEDED);
         verifyNoInteractions(imageProcessor, fileStorage, leafletWriter);
@@ -265,31 +317,31 @@ class LeafletServiceTest {
 
     @Test
     void updateLeaflet_nullImages_treatedAsEmpty() {
-        service.updateLeaflet(1, 5, updateRequest(slot(11, null)), null);
+        service.updateLeaflet(1, 12, 5, updateRequest(slot(11, null)), null);
 
-        verify(leafletWriter).updateLeaflet(any(), any(), any(), org.mockito.ArgumentMatchers.eq(List.of()));
+        verify(leafletWriter).updateLeaflet(any(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(List.of()));
     }
 
     @Test
     void actions_delegateToWriter() {
-        service.requestReview(1, 5);
-        service.cancelReview(1, 5);
-        service.hideLeaflet(1, 5);
-        service.deleteLeaflet(1, 5);
+        service.requestReview(1, 12, 5);
+        service.cancelReview(1, 12, 5);
+        service.hideLeaflet(1, 12, 5);
+        service.deleteLeaflet(1, 12, 5);
         LeafletExtendRequest extend = new LeafletExtendRequest(TODAY);
-        service.extendLeaflet(1, 5, extend);
-        when(leafletWriter.repostLeaflet(1, 5)).thenReturn(8);
+        service.extendLeaflet(1, 12, 5, extend);
+        when(leafletWriter.repostLeaflet(1, 12, 5)).thenReturn(8);
 
-        assertThat(service.repostLeaflet(1, 5)).isEqualTo(8);
-        verify(leafletWriter).requestReview(1, 5);
-        verify(leafletWriter).cancelReview(1, 5);
-        verify(leafletWriter).hideLeaflet(1, 5);
-        verify(leafletWriter).deleteLeaflet(1, 5);
-        verify(leafletWriter).extendLeaflet(1, 5, extend);
+        assertThat(service.repostLeaflet(1, 12, 5)).isEqualTo(8);
+        verify(leafletWriter).requestReview(1, 12, 5);
+        verify(leafletWriter).cancelReview(1, 12, 5);
+        verify(leafletWriter).hideLeaflet(1, 12, 5);
+        verify(leafletWriter).deleteLeaflet(1, 12, 5);
+        verify(leafletWriter).extendLeaflet(1, 12, 5, extend);
     }
 
     private void assertUpdateInvalid(LeafletUpdateRequest request, List<MultipartFile> files) {
-        assertThatThrownBy(() -> service.updateLeaflet(1, 5, request, files))
+        assertThatThrownBy(() -> service.updateLeaflet(1, 12, 5, request, files))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.INVALID_REQUEST);
         verifyNoInteractions(imageProcessor, fileStorage, leafletWriter);

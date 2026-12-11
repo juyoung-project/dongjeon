@@ -35,4 +35,14 @@ class RegionServiceTest {
                 new RegionResponse("3020011100", "대전광역시", "유성구", "봉명동"),
                 new RegionResponse("3611010100", "세종특별자치시", null, "반곡동"));
     }
+
+    @Test
+    void getOpenRegionList_returnsOpenRegions() {
+        when(regionRepository.findAllByOpenTrueAndActiveTrueAndDeletedAtIsNullOrderBySidoAscSigunguAscDongAsc())
+                .thenReturn(List.of(
+                        Region.builder().code("3020011100").sido("대전광역시").sigungu("유성구").dong("봉명동").build()));
+
+        assertThat(regionService.getOpenRegionList())
+                .containsExactly(new RegionResponse("3020011100", "대전광역시", "유성구", "봉명동"));
+    }
 }

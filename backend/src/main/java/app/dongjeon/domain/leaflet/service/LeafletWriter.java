@@ -58,8 +58,8 @@ public class LeafletWriter {
     private final Clock clock;
 
     @Transactional
-    public Integer createLeaflet(Integer userId, LeafletCreateRequest request, List<StoredImage> images) {
-        Store store = findStore(userId);
+    public Integer createLeaflet(Integer userId, Integer storeId, LeafletCreateRequest request, List<StoredImage> images) {
+        Store store = findStore(userId, storeId);
         requireActive(store);
         Category category = findCategory(request.categoryId());
         validatePeriod(request.startDate(), request.endDate());
@@ -91,10 +91,10 @@ public class LeafletWriter {
 
     // images 의 newFileIndex 는 newImages 의 위치다.
     @Transactional
-    public void updateLeaflet(Integer userId, Integer leafletId, LeafletUpdateRequest request,
+    public void updateLeaflet(Integer userId, Integer storeId, Integer leafletId, LeafletUpdateRequest request,
                               List<StoredImage> newImages) {
-        Store store = findStore(userId);
-        Leaflet leaflet = findLeaflet(userId, leafletId);
+        Store store = findStore(userId, storeId);
+        Leaflet leaflet = findLeaflet(storeId, leafletId);
         LeafletPhase phase = requirePhase(leaflet, LeafletPhase.DRAFT, LeafletPhase.REJECTED, LeafletPhase.SCHEDULED,
                 LeafletPhase.LIVE);
         requireActive(store);
@@ -134,9 +134,9 @@ public class LeafletWriter {
     }
 
     @Transactional
-    public void requestReview(Integer userId, Integer leafletId) {
-        Store store = findStore(userId);
-        Leaflet leaflet = findLeaflet(userId, leafletId);
+    public void requestReview(Integer userId, Integer storeId, Integer leafletId) {
+        Store store = findStore(userId, storeId);
+        Leaflet leaflet = findLeaflet(storeId, leafletId);
         requirePhase(leaflet, LeafletPhase.DRAFT, LeafletPhase.REJECTED);
         requireActive(store);
         validateRegions(List.copyOf(leaflet.getRegionCodes()));
@@ -146,9 +146,9 @@ public class LeafletWriter {
     }
 
     @Transactional
-    public void cancelReview(Integer userId, Integer leafletId) {
-        findStore(userId);
-        Leaflet leaflet = findLeaflet(userId, leafletId);
+    public void cancelReview(Integer userId, Integer storeId, Integer leafletId) {
+        findStore(userId, storeId);
+        Leaflet leaflet = findLeaflet(storeId, leafletId);
         requirePhase(leaflet, LeafletPhase.PENDING);
         leafletReviewRepository.findFirstByLeaflet_IdAndStatusOrderByIdDesc(leafletId, LeafletReviewStatus.PENDING)
                 .ifPresentOrElse(LeafletReview::cancel,
@@ -157,9 +157,9 @@ public class LeafletWriter {
     }
 
     @Transactional
-    public void extendLeaflet(Integer userId, Integer leafletId, LeafletExtendRequest request) {
-        findStore(userId);
-        Leaflet leaflet = findLeaflet(userId, leafletId);
+    public void extendLeaflet(Integer userId, Integer storeId, Integer leafletId, LeafletExtendRequest request) {
+        findStore(userId, storeId);
+        Leaflet leaflet = findLeaflet(storeId, leafletId);
         requirePhase(leaflet, LeafletPhase.SCHEDULED, LeafletPhase.LIVE);
         LocalDate endDate = request.endDate();
         if (!endDate.isAfter(leaflet.getEndAt().toLocalDate())
@@ -170,22 +170,22 @@ public class LeafletWriter {
     }
 
     @Transactional
-    public void hideLeaflet(Integer userId, Integer leafletId) {
-        findStore(userId);
-        Leaflet leaflet = findLeaflet(userId, leafletId);
+    public void hideLeaflet(Integer userId, Integer storeId, Integer leafletId) {
+        findStore(userId, storeId);
+        Leaflet leaflet = findLeaflet(storeId, leafletId);
         requirePhase(leaflet, LeafletPhase.SCHEDULED, LeafletPhase.LIVE);
         leaflet.hide(LocalDateTime.now(clock));
     }
 
     // 원래 전단은 그대로 두고 내용·동네·사진 행(같은 file_path)을 복사한 새 DRAFT 를 만든다.
     @Transactional
-    public Integer repostLeaflet(Integer userId, Integer leafletId) {
-        Store store = findStore(userId);
-        Leaflet original = findLeaflet(userId, leafletId);
+    public Integer repostLeaflet(Integer userId, Integer storeId, Integer leafletId) {
+        Store store = findStore(userId, storeId);
+        Leaflet original = findLeaflet(storeId, leafletId);
         requirePhase(original, LeafletPhase.EXPIRED, LeafletPhase.HIDDEN);
         requireActive(store);
-        // 서비스 지역에서 빠진 동네는 복사본에서 뺀다.
-        Set<String> activeRegionCodes = findActiveRegionCodes(original.getRegionCodes());
+        // 오픈 동네에서 빠진 동은 복사본에서 뺀다.
+        Set<String> activeRegionCodes = findOpenRegionCodes(original.getRegionCodes());
 
         Leaflet copy = leafletRepository.save(Leaflet.builder()
                 .store(store)
@@ -216,15 +216,15 @@ public class LeafletWriter {
     }
 
     @Transactional
-    public void deleteLeaflet(Integer userId, Integer leafletId) {
-        findStore(userId);
-        Leaflet leaflet = findLeaflet(userId, leafletId);
+    public void deleteLeaflet(Integer userId, Integer storeId, Integer leafletId) {
+        findStore(userId, storeId);
+        Leaflet leaflet = findLeaflet(storeId, leafletId);
         requirePhase(leaflet, LeafletPhase.DRAFT);
         leaflet.delete();
     }
 
-    private Store findStore(Integer userId) {
-        return storeRepository.findByUser_Id(userId)
+    private Store findStore(Integer userId, Integer storeId) {
+        return storeRepository.findByIdAndUser_IdAndDeletedAtIsNull(storeId, userId)
                 .orElseThrow(() -> new ApiException(ErrorType.STORE_NOT_FOUND));
     }
 
@@ -239,8 +239,9 @@ public class LeafletWriter {
                 .orElseThrow(() -> new ApiException(ErrorType.CATEGORY_INVALID));
     }
 
-    private Leaflet findLeaflet(Integer userId, Integer leafletId) {
-        return leafletRepository.findByIdAndOwnerForUpdate(leafletId, userId)
+    // 가게 소유는 findStore 가 먼저 확인한다. 고른 가게의 전단이 아니면 다른 가게 것이어도 없는 전단으로 본다.
+    private Leaflet findLeaflet(Integer storeId, Integer leafletId) {
+        return leafletRepository.findByIdAndStoreForUpdate(leafletId, storeId)
                 .orElseThrow(() -> new ApiException(ErrorType.LEAFLET_NOT_FOUND));
     }
 
@@ -285,13 +286,13 @@ public class LeafletWriter {
             throw new ApiException(ErrorType.LEAFLET_REGION_INVALID);
         }
         if (!distinct.isEmpty()
-                && regionRepository.countByCodeInAndActiveTrueAndDeletedAtIsNull(distinct) != distinct.size()) {
+                && regionRepository.countByCodeInAndOpenTrueAndActiveTrueAndDeletedAtIsNull(distinct) != distinct.size()) {
             throw new ApiException(ErrorType.LEAFLET_REGION_INVALID);
         }
     }
 
-    private Set<String> findActiveRegionCodes(Set<String> regionCodes) {
-        return regionRepository.findAllByCodeInAndActiveTrueAndDeletedAtIsNull(regionCodes).stream()
+    private Set<String> findOpenRegionCodes(Set<String> regionCodes) {
+        return regionRepository.findAllByCodeInAndOpenTrueAndActiveTrueAndDeletedAtIsNull(regionCodes).stream()
                 .map(Region::getCode)
                 .collect(Collectors.toCollection(HashSet::new));
     }

@@ -15,6 +15,7 @@ import app.dongjeon.domain.leaflet.entity.Leaflet;
 import app.dongjeon.domain.leaflet.entity.LeafletPhase;
 import app.dongjeon.domain.leaflet.entity.LeafletStatus;
 import app.dongjeon.domain.leaflet.repository.LeafletRepository;
+import app.dongjeon.domain.store.dto.StoreSummaryResponse;
 import app.dongjeon.domain.store.entity.Store;
 import app.dongjeon.domain.store.entity.StoreStatus;
 import app.dongjeon.domain.store.repository.StoreRepository;
@@ -68,6 +69,7 @@ class AdminStoreServiceTest {
         service = new AdminStoreService(storeRepository, leafletRepository, auditLogRepository, auditLogWriter, clock);
 
         User owner = User.builder().name("김사장").email("owner@example.com").build();
+        ReflectionTestUtils.setField(owner, "id", 3);
         ReflectionTestUtils.setField(owner, "phone", "01012345678");
         store = Store.builder().user(owner).name("둔산마트").businessNo("1234567890").ceoName("김사장")
                 .roadAddress("대전 서구 둔산로 1").build();
@@ -231,5 +233,17 @@ class AdminStoreServiceTest {
         assertThat(live.getStatus()).isEqualTo(LeafletStatus.APPROVED);
         assertThat(pending.getStatus()).isEqualTo(LeafletStatus.PENDING);
         verifyNoInteractions(leafletRepository);
+    }
+
+    @Test
+    void getStore_listsOwnersOtherStoresExceptItself() {
+        Store other = Store.builder().user(store.getUser()).name("탄방마트").build();
+        ReflectionTestUtils.setField(other, "id", 15);
+        when(storeRepository.findAllByUser_IdAndDeletedAtIsNullOrderByIdAsc(3)).thenReturn(List.of(store, other));
+
+        AdminStoreDetailResponse result = service.getStore(STORE_ID);
+
+        assertThat(result.otherStores()).extracting(StoreSummaryResponse::id).containsExactly(15);
+        assertThat(result.otherStores().get(0).name()).isEqualTo("탄방마트");
     }
 }

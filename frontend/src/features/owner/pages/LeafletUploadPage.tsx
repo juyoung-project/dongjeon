@@ -5,28 +5,29 @@ import { toast } from "sonner";
 import { ErrorAlert } from "@/components/common/ErrorAlert";
 import { getCategoryList } from "@/features/leaflets/api";
 import type { Category } from "@/features/leaflets/types";
-import { createLeaflet, getMyStoreOrNull } from "@/features/owner/api";
+import { createLeaflet } from "@/features/owner/api";
+import { useOwnerStoreContext } from "@/features/owner/ownerStoreContext";
 import { LeafletForm, type PickedImage } from "@/features/owner/components/LeafletForm";
-import type { LeafletSaveFields, StoreDetail } from "@/features/owner/types";
-import { getServiceRegions } from "@/features/region/api";
+import type { LeafletSaveFields } from "@/features/owner/types";
+import { getOpenRegionList } from "@/features/region/api";
 import type { Region } from "@/features/region/regions";
 import { ROUTES } from "@/lib/constants";
 
 interface PageData {
   categories: Category[];
   regions: Region[];
-  store: StoreDetail | null;
 }
 
 export function LeafletUploadPage() {
   const navigate = useNavigate();
+  const store = useOwnerStoreContext().current?.store ?? null;
   const [data, setData] = useState<PageData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    Promise.all([getCategoryList(), getServiceRegions(), getMyStoreOrNull()])
-      .then(([categories, regions, store]) => setData({ categories, regions, store }))
+    Promise.all([getCategoryList(), getOpenRegionList()])
+      .then(([categories, regions]) => setData({ categories, regions }))
       .catch(() => setLoadError("업종과 동네를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요."));
   }, []);
 
@@ -35,9 +36,15 @@ export function LeafletUploadPage() {
     images: PickedImage[],
     requestReview: boolean,
   ) => {
+    if (!store) {
+      toast("등록된 가게가 없어요.");
+      return;
+    }
+    const storeId = store.id;
     setSubmitting(true);
     try {
       await createLeaflet(
+        storeId,
         { ...values, requestReview },
         images.flatMap((image) => (image.kind === "new" ? [image.file] : [])),
       );
@@ -75,7 +82,7 @@ export function LeafletUploadPage() {
         {loadError && <ErrorAlert message={loadError} />}
         {data && (
           <LeafletForm
-            store={data.store}
+            store={store}
             categories={data.categories}
             regions={data.regions}
             submitting={submitting}

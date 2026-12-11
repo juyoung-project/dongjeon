@@ -4,9 +4,14 @@ import app.dongjeon.auth.oauth2.OAuth2LoginFailureHandler;
 import app.dongjeon.auth.oauth2.OAuth2LoginSuccessHandler;
 import app.dongjeon.auth.oauth2.SocialLoginService;
 import app.dongjeon.common.config.SecurityConfig;
+import app.dongjeon.common.exception.ApiException;
+import app.dongjeon.common.exception.ErrorType;
 import app.dongjeon.common.filter.JwtAuthFilter;
 import app.dongjeon.common.provider.JwtProvider;
+import app.dongjeon.domain.leaflet.dto.LeafletIssueCreateRequest;
 import app.dongjeon.domain.leaflet.dto.LeafletSort;
+import app.dongjeon.domain.leaflet.entity.LeafletIssueReason;
+import app.dongjeon.domain.leaflet.service.LeafletIssueService;
 import app.dongjeon.domain.leaflet.service.LeafletSaveService;
 import app.dongjeon.domain.leaflet.service.PublicLeafletService;
 import app.dongjeon.domain.user.entity.User;
@@ -17,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -29,6 +35,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -54,6 +61,7 @@ class LeafletControllerTest {
 
     @MockitoBean private PublicLeafletService publicLeafletService;
     @MockitoBean private LeafletSaveService leafletSaveService;
+    @MockitoBean private LeafletIssueService leafletIssueService;
     @MockitoBean private UserRepository userRepository;
     @MockitoBean private SocialLoginService socialLoginService;
 
@@ -99,6 +107,20 @@ class LeafletControllerTest {
         verify(publicLeafletService).getLeaflet(null, 5, 36.35, 127.38);
     }
 
+    @Test
+    void getEndedLeaflet_anonymous_ok() throws Exception {
+        mockMvc.perform(get(URL + "/5/ended")).andExpect(status().isOk());
+
+        verify(publicLeafletService).getEndedLeaflet(5);
+    }
+
+    @Test
+    void getEndedLeaflet_notFound_404() throws Exception {
+        when(publicLeafletService.getEndedLeaflet(5)).thenThrow(new ApiException(ErrorType.LEAFLET_NOT_FOUND));
+
+        mockMvc.perform(get(URL + "/5/ended")).andExpect(status().isNotFound());
+    }
+
     private void stubLoggedInUser() {
         User user = User.builder().name("홍길동").build();
         user.changeRole(UserRole.USER);
@@ -141,5 +163,55 @@ class LeafletControllerTest {
         mockMvc.perform(put(URL + "/5/save").header("Authorization", "Bearer " + jwtProvider.generateToken(1)))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(leafletSaveService);
+    }
+
+    @Test
+    void createIssue_anonymous_ok() throws Exception {
+        mockMvc.perform(post(URL + "/5/issues").header("X-Device-Id", DEVICE_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"FALSE_INFO\",\"detail\":\"가격이 달라요\"}"))
+                .andExpect(status().isOk());
+
+        verify(leafletIssueService).createIssue(null, 5, DEVICE_ID,
+                new LeafletIssueCreateRequest(LeafletIssueReason.FALSE_INFO, "가격이 달라요"));
+    }
+
+    @Test
+    void createIssue_loggedIn_passesUserId() throws Exception {
+        stubLoggedInUser();
+
+        mockMvc.perform(post(URL + "/5/issues").header("X-Device-Id", DEVICE_ID)
+                        .header("Authorization", "Bearer " + jwtProvider.generateToken(1))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"CLOSED\"}"))
+                .andExpect(status().isOk());
+
+        verify(leafletIssueService).createIssue(1, 5, DEVICE_ID,
+                new LeafletIssueCreateRequest(LeafletIssueReason.CLOSED, null));
+    }
+
+    @Test
+    void createIssue_missingDeviceId_400() throws Exception {
+        mockMvc.perform(post(URL + "/5/issues").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"CLOSED\"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(leafletIssueService);
+    }
+
+    @Test
+    void createIssue_missingReason_400() throws Exception {
+        mockMvc.perform(post(URL + "/5/issues").header("X-Device-Id", DEVICE_ID)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(leafletIssueService);
+    }
+
+    @Test
+    void createIssue_detailTooLong_400() throws Exception {
+        mockMvc.perform(post(URL + "/5/issues").header("X-Device-Id", DEVICE_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"ETC\",\"detail\":\"" + "가".repeat(301) + "\"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(leafletIssueService);
     }
 }

@@ -44,7 +44,7 @@ class LeafletEventServiceTest {
     @Test
     void recordLeafletEvent_allowedTypes_delegates() {
         for (LeafletEventType type : new LeafletEventType[]{LeafletEventType.VIEW, LeafletEventType.CALL,
-                LeafletEventType.DIRECTIONS, LeafletEventType.URL_CLICK}) {
+                LeafletEventType.DIRECTIONS, LeafletEventType.URL_CLICK, LeafletEventType.SHARE}) {
             LeafletEventRequest request = request(type, LeafletEventSource.SEARCH);
             service.recordLeafletEvent(3, request);
             verify(writer).writeEvent(3, request);
@@ -66,10 +66,9 @@ class LeafletEventServiceTest {
     }
 
     @Test
-    void recordLeafletEvent_unsaveImpressionShareTypes_badRequest() {
+    void recordLeafletEvent_unsaveImpressionTypes_badRequest() {
         assertInvalid(request(LeafletEventType.UNSAVE, null));
         assertInvalid(request(LeafletEventType.IMPRESSION, null));
-        assertInvalid(request(LeafletEventType.SHARE, null));
     }
 
     @Test
@@ -78,8 +77,12 @@ class LeafletEventServiceTest {
     }
 
     @Test
-    void recordLeafletEvent_shareLinkSource_badRequest() {
-        assertInvalid(request(LeafletEventType.VIEW, LeafletEventSource.SHARE_LINK));
+    void recordLeafletEvent_shareLinkSource_delegates() {
+        LeafletEventRequest request = request(LeafletEventType.VIEW, LeafletEventSource.SHARE_LINK);
+
+        service.recordLeafletEvent(null, request);
+
+        verify(writer).writeEvent(null, request);
     }
 
     @Test

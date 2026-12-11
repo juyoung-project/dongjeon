@@ -26,4 +26,11 @@ public class RegionController {
     public ApiResponse<List<RegionResponse>> getServiceRegions() {
         return ApiResponse.success(regionService.getServiceRegions());
     }
+
+    // 사장님 노출 동네 고르기와 홈 빈 화면의 준비 중 표시에 쓴다.
+    @Operation(summary = "오픈 동네 목록")
+    @GetMapping("/open")
+    public ApiResponse<List<RegionResponse>> getOpenRegionList() {
+        return ApiResponse.success(regionService.getOpenRegionList());
+    }
 }

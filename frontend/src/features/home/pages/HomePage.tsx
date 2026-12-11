@@ -22,16 +22,25 @@ import type {
 } from "@/features/leaflets/types";
 import { useCurrentPosition } from "@/features/leaflets/useCurrentPosition";
 import { isApiError } from "@/api/errors";
+import { getOpenRegionList } from "@/features/region/api";
 import { RegionPicker } from "@/features/region/components/RegionPicker";
+import { StoreSuggestionForm } from "@/features/suggestion/components/StoreSuggestionForm";
 import { useCurrentRegion, useRegionStore } from "@/features/region/useRegionStore";
 import { regionLabel } from "@/features/region/regions";
 import { useIsAuthenticated, useIsMerchant } from "@/hooks/useAuth";
 import { ROUTES, leafletDetailPath } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { LeafletMap } from "@/features/leaflets/components/LeafletMap";
+import { KAKAO_JS_KEY } from "@/features/leaflets/kakaoMapSdk";
 
 const SORTS: { value: LeafletSort; label: string }[] = [
   { value: "DUE", label: "마감 임박순" },
   { value: "NEAR", label: "가까운순" },
+];
+
+const VIEWS: { value: "list" | "map"; label: string }[] = [
+  { value: "list", label: "목록" },
+  { value: "map", label: "지도" },
 ];
 
 // 키 입력마다 요청하지 않도록 입력이 멈춘 뒤에 검색어를 반영한다.
@@ -73,9 +82,12 @@ export function HomePage() {
   const selectRegion = useRegionStore((s) => s.select);
 
   const [categories, setCategories] = useState<Category[]>([]);
+  // 오픈 동네 코드. 빈 화면 문구에만 쓰므로 불러오지 못하면 null 로 두고 일반 문구를 보인다.
+  const [openCodes, setOpenCodes] = useState<Set<string> | null>(null);
   const [leaflets, setLeaflets] = useState<LeafletCardItem[] | null>(null);
   const [categoryCode, setCategoryCode] = useState<string | null>(null);
   const [sort, setSort] = useState<LeafletSort>("DUE");
+  const [view, setView] = useState<"list" | "map">("list");
   const [keyword, setKeyword] = useState("");
   const [debouncedKeyword, setDebouncedKeyword] = useState("");
   const { position, request: requestPosition } = useCurrentPosition();
@@ -86,6 +98,9 @@ export function HomePage() {
     getCategoryList()
       .then(setCategories)
       .catch(() => setError("업종을 불러오지 못했어요."));
+    getOpenRegionList()
+      .then((rows) => setOpenCodes(new Set(rows.map((row) => row.code))))
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -173,7 +188,8 @@ export function HomePage() {
 
   // 전체를 둘러볼 때만 주제별 줄을 보여 준다. 전단이 적으면 같은 카드가 줄과 목록에 겹쳐 보이므로 숨긴다.
   const browsing = categoryCode === null && !debouncedKeyword.trim();
-  const showRails = browsing && leaflets !== null && leaflets.length >= RAIL_MIN_TOTAL;
+  const showRails =
+    view === "list" && browsing && leaflets !== null && leaflets.length >= RAIL_MIN_TOTAL;
   const dueSoon = (leaflets ?? [])
     .filter((row) => daysLeft(row.endAt) >= 0 && daysLeft(row.endAt) <= DUE_SOON_DAYS)
     .sort((a, b) => a.endAt.localeCompare(b.endAt))
@@ -273,36 +289,65 @@ export function HomePage() {
               ? `'${debouncedKeyword.trim()}' 검색 결과`
               : (selectedCategory?.name ?? (showRails ? "전체 혜택" : "이웃 가게 혜택"))}
           </h2>
-          <div role="group" aria-label="정렬" className="flex items-center text-sm">
-            {SORTS.map((option, index) => (
-              <span key={option.value} className="flex items-center">
-                {index > 0 && <span className="mx-2 h-3 w-px bg-input" aria-hidden />}
-                <button
-                  type="button"
-                  onClick={() => void changeSort(option.value)}
-                  aria-pressed={sort === option.value}
-                  className={cn(
-                    "min-h-10 cursor-pointer",
-                    sort === option.value
-                      ? "font-bold text-foreground"
-                      : "font-medium text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {option.label}
-                </button>
-              </span>
-            ))}
+          <div className="flex items-center gap-4">
+            {/* 지도 키가 없는 환경에서는 목록만 쓴다. */}
+            {KAKAO_JS_KEY && (
+              <div
+                role="group"
+                aria-label="보기 방식"
+                className="flex rounded-full border p-0.5 text-sm"
+              >
+                {VIEWS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => setView(option.value)}
+                    aria-pressed={view === option.value}
+                    className={cn(
+                      "min-h-9 cursor-pointer rounded-full px-3",
+                      view === option.value
+                        ? "bg-foreground font-bold text-background"
+                        : "font-medium text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div role="group" aria-label="정렬" className="flex items-center text-sm">
+              {SORTS.map((option, index) => (
+                <span key={option.value} className="flex items-center">
+                  {index > 0 && <span className="mx-2 h-3 w-px bg-input" aria-hidden />}
+                  <button
+                    type="button"
+                    onClick={() => void changeSort(option.value)}
+                    aria-pressed={sort === option.value}
+                    className={cn(
+                      "min-h-10 cursor-pointer",
+                      sort === option.value
+                        ? "font-bold text-foreground"
+                        : "font-medium text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                </span>
+              ))}
+            </div>
           </div>
         </div>
 
         {leaflets !== null && leaflets.length === 0 ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <p className="text-lg font-bold">
-              {debouncedKeyword.trim()
-                ? "찾는 혜택이 없어요"
-                : selectedCategory
-                  ? `아직 ${region.dong}에 ${selectedCategory.name} 전단이 없어요`
-                  : `아직 ${region.dong}에 올라온 전단이 없어요`}
+              {openCodes !== null && !openCodes.has(region.code)
+                ? "아직 준비 중인 동네예요"
+                : debouncedKeyword.trim()
+                  ? "찾는 혜택이 없어요"
+                  : selectedCategory
+                    ? `아직 ${region.dong}에 ${selectedCategory.name} 전단이 없어요`
+                    : `아직 ${region.dong}에 올라온 전단이 없어요`}
             </p>
             <p className="text-[15px] text-muted-foreground">
               다른 업종을 고르거나 가까운 동네를 함께 볼 수 있어요.
@@ -314,7 +359,14 @@ export function HomePage() {
             >
               동네 더 고르기
             </button>
+            <StoreSuggestionForm regionCode={region.code} regionName={region.dong} />
           </div>
+        ) : view === "map" && leaflets !== null ? (
+          <LeafletMap
+            leaflets={leaflets}
+            renderCard={(row) => card(row, "rail")}
+            onShowList={() => setView("list")}
+          />
         ) : (
           <div className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 md:grid-cols-4 md:gap-x-5 md:gap-y-11">
             {leaflets === null

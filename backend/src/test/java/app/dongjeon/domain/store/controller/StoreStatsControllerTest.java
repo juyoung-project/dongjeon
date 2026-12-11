@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 class StoreStatsControllerTest {
 
-    private static final String URL = "/api/v1/stores/me/stats/weekly";
+    private static final String URL = "/api/v1/stores/12/stats/weekly";
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtProvider jwtProvider;
@@ -65,7 +65,7 @@ class StoreStatsControllerTest {
 
     @Test
     void getMyWeeklyStats_merchant_ok() throws Exception {
-        when(storeStatsService.getMyWeeklyStats(1)).thenReturn(new WeeklyStatsResponse(
+        when(storeStatsService.getMyWeeklyStats(1, 12)).thenReturn(new WeeklyStatsResponse(
                 5, 2, 3, 4, 1, 0, List.of(new DailyViewsResponse("목", 5))));
 
         mockMvc.perform(withRole(get(URL), UserRole.MERCHANT))

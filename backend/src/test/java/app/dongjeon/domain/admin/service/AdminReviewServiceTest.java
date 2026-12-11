@@ -14,7 +14,11 @@ import app.dongjeon.domain.leaflet.entity.LeafletReview;
 import app.dongjeon.domain.leaflet.entity.LeafletReviewStatus;
 import app.dongjeon.domain.leaflet.entity.LeafletStatus;
 import app.dongjeon.domain.leaflet.repository.LeafletAttachmentRepository;
+import app.dongjeon.domain.leaflet.repository.LeafletIssueRepository;
 import app.dongjeon.domain.leaflet.repository.LeafletRepository;
+import app.dongjeon.domain.leaflet.entity.LeafletIssue;
+import app.dongjeon.domain.leaflet.entity.LeafletIssueReason;
+import app.dongjeon.domain.leaflet.entity.LeafletIssueStatus;
 import app.dongjeon.domain.leaflet.repository.LeafletReviewRepository;
 import app.dongjeon.domain.region.entity.Region;
 import app.dongjeon.domain.region.repository.RegionRepository;
@@ -58,6 +62,7 @@ class AdminReviewServiceTest {
     private RegionRepository regionRepository;
     private StoreRepository storeRepository;
     private AdminAuditLogWriter auditLogWriter;
+    private LeafletIssueRepository issueRepository;
     private AdminReviewService service;
 
     private Store store;
@@ -72,9 +77,10 @@ class AdminReviewServiceTest {
         regionRepository = mock(RegionRepository.class);
         storeRepository = mock(StoreRepository.class);
         auditLogWriter = mock(AdminAuditLogWriter.class);
+        issueRepository = mock(LeafletIssueRepository.class);
         Clock clock = Clock.fixed(NOW.atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
         service = new AdminReviewService(reviewRepository, leafletRepository, attachmentRepository, regionRepository,
-                storeRepository, auditLogWriter, clock);
+                storeRepository, issueRepository, auditLogWriter, clock);
 
         store = Store.builder().name("둔산헬스").roadAddress("대전 서구 둔산로 1").addressDetail("2층").phone("0421234567").build();
         ReflectionTestUtils.setField(store, "id", 11);
@@ -117,6 +123,38 @@ class AdminReviewServiceTest {
                 Region.builder().code("3017010100").sigungu("서구").dong("둔산동").build(),
                 Region.builder().code("3017010200").sigungu("서구").dong("탄방동").build()));
         when(leafletRepository.findStoreIdsWithApprovedLeaflet(anyCollection())).thenReturn(Set.of());
+    }
+
+    @Test
+    void getReviewQueue_includesReceivedIssues() {
+        stubQueue();
+        LeafletIssue older = LeafletIssue.builder().leaflet(leaflet).deviceId("d").reasonCode(LeafletIssueReason.FALSE_INFO)
+                .detail("가격이 달라요").userId(4).build();
+        ReflectionTestUtils.setField(older, "id", 41);
+        LeafletIssue newer = LeafletIssue.builder().leaflet(leaflet).deviceId("e").reasonCode(LeafletIssueReason.CLOSED).build();
+        ReflectionTestUtils.setField(newer, "id", 42);
+        when(issueRepository.findAllByLeaflet_IdInAndStatusOrderByCreatedAtAscIdAsc(List.of(LEAFLET_ID), LeafletIssueStatus.RECEIVED))
+                .thenReturn(List.of(older, newer));
+
+        ReviewQueueItemResponse item = service.getReviewQueue().get(0);
+
+        assertThat(item.issues()).extracting("id", "reason", "detail", "loggedIn").containsExactly(
+                Tuple.tuple(41, LeafletIssueReason.FALSE_INFO, "가격이 달라요", true),
+                Tuple.tuple(42, LeafletIssueReason.CLOSED, null, false));
+    }
+
+    @Test
+    void getReviewQueue_noIssues_emptyList() {
+        stubQueue();
+
+        assertThat(service.getReviewQueue().get(0).issues()).isEmpty();
+    }
+
+    @Test
+    void approveReview_leavesIssuesUntouched() {
+        service.approveReview(ADMIN_ID, REVIEW_ID, IP);
+
+        verifyNoInteractions(issueRepository);
     }
 
     @Test

@@ -5,6 +5,8 @@ import { ErrorAlert } from "@/components/common/ErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { approveReview, getReviewQueue, rejectReview } from "@/features/admin/api";
+import { IssueSummary } from "@/features/admin/components/IssueSummary";
+import { agoLabel } from "@/features/admin/format";
 import type { ReviewQueueItem } from "@/features/admin/types";
 import { getCategoryList } from "@/features/leaflets/api";
 import { periodLabel } from "@/features/leaflets/format";
@@ -20,14 +22,6 @@ const CHECKLIST = [
   "과장되거나 부적절한 표현은 없나요?",
   "기간과 가게 위치가 맞나요?",
 ];
-
-// "3분 전", "2시간 전"
-function agoLabel(value: string): string {
-  const minutes = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 60_000));
-  if (minutes < 60) return `${minutes}분 전`;
-  if (minutes < 60 * 24) return `${Math.round(minutes / 60)}시간 전`;
-  return `${Math.round(minutes / (60 * 24))}일 전`;
-}
 
 export function LeafletReviewPage() {
   const [queue, setQueue] = useState<ReviewQueueItem[] | null>(null);
@@ -184,6 +178,11 @@ export function LeafletReviewPage() {
                     게시 중 수정
                   </span>
                 )}
+                {item.issues.length > 0 && (
+                  <span className="rounded-md bg-destructive-soft px-2 py-0.5 text-xs font-bold text-destructive">
+                    신고 {item.issues.length}건
+                  </span>
+                )}
               </button>
             );
           })}
@@ -257,6 +256,12 @@ export function LeafletReviewPage() {
                     </>
                   )}
                 </dl>
+                {current.issues.length > 0 && (
+                  <IssueSummary
+                    issues={current.issues}
+                    note="게시 중에 들어온 신고예요. 승인하면 신고는 신고 화면에 그대로 남아요."
+                  />
+                )}
                 <div className="flex flex-col gap-1.5 rounded-xl bg-muted px-4 py-3.5 text-sm">
                   <span className="font-bold">확인할 것</span>
                   <ul className="flex list-disc flex-col gap-1 pl-4 text-secondary-foreground">

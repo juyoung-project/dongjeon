@@ -11,4 +11,11 @@ public interface CategoryRepository extends JpaRepository<Category, Integer> {
     List<Category> findAllByActiveTrueAndDeletedAtIsNullOrderBySortOrderAsc();
 
     Optional<Category> findByIdAndActiveTrueAndDeletedAtIsNull(Integer id);
+
+    Optional<Category> findByIdAndDeletedAtIsNull(Integer id);
+
+    List<Category> findAllByDeletedAtIsNullOrderBySortOrderAscIdAsc();
+
+    // uq_categories_code 는 지운 업종도 포함한다.
+    boolean existsByCode(String code);
 }

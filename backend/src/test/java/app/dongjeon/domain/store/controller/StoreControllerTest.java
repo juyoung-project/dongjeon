@@ -8,6 +8,7 @@ import app.dongjeon.common.filter.JwtAuthFilter;
 import app.dongjeon.common.provider.JwtProvider;
 import app.dongjeon.domain.store.dto.StoreCreateRequest;
 import app.dongjeon.domain.store.dto.StoreResponse;
+import app.dongjeon.domain.store.dto.StoreSummaryResponse;
 import app.dongjeon.domain.store.dto.StoreUpdateRequest;
 import app.dongjeon.domain.store.entity.StoreStatus;
 import app.dongjeon.domain.store.service.StoreService;
@@ -26,6 +27,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -133,25 +135,45 @@ class StoreControllerTest {
 
     @Test
     void getMyStore_user_403() throws Exception {
-        mockMvc.perform(withRole(get("/api/v1/stores/me"), UserRole.USER))
+        mockMvc.perform(withRole(get("/api/v1/stores/12"), UserRole.USER))
                 .andExpect(status().isForbidden());
     }
 
     @Test
     void getMyStore_merchant_ok() throws Exception {
-        when(storeService.getMyStore(1)).thenReturn(new StoreResponse(10, "동전상회", "1234567890", "홍길동",
+        when(storeService.getMyStore(1, 12)).thenReturn(new StoreResponse(10, "동전상회", "1234567890", "홍길동",
                 "0421234567", "09:00-18:00", "34111", "대전 유성구 대학로 99", null, "1층", "3020011100", StoreStatus.ACTIVE));
 
-        mockMvc.perform(withRole(get("/api/v1/stores/me"), UserRole.MERCHANT))
+        mockMvc.perform(withRole(get("/api/v1/stores/12"), UserRole.MERCHANT))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.businessNo").value("1234567890"));
     }
 
     @Test
     void updateMyStore_merchant_ok() throws Exception {
-        mockMvc.perform(json(withRole(patch("/api/v1/stores/me"), UserRole.MERCHANT), UPDATE_BODY))
+        mockMvc.perform(json(withRole(patch("/api/v1/stores/12"), UserRole.MERCHANT), UPDATE_BODY))
                 .andExpect(status().isOk());
 
-        verify(storeService).updateMyStore(eq(1), any(StoreUpdateRequest.class));
+        verify(storeService).updateMyStore(eq(1), eq(12), any(StoreUpdateRequest.class));
+    }
+
+    @Test
+    void getMyStoreList_merchant_ok() throws Exception {
+        when(storeService.getMyStoreList(1)).thenReturn(List.of(
+                new StoreSummaryResponse(10, "동전상회", StoreStatus.ACTIVE, "3020011100")));
+
+        mockMvc.perform(withRole(get("/api/v1/stores"), UserRole.MERCHANT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(10));
+    }
+
+    @Test
+    void getMyStoreList_user_403() throws Exception {
+        mockMvc.perform(withRole(get("/api/v1/stores"), UserRole.USER)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void getMyStore_invalidStoreId_400() throws Exception {
+        mockMvc.perform(withRole(get("/api/v1/stores/abc"), UserRole.MERCHANT)).andExpect(status().isBadRequest());
     }
 }

@@ -2,6 +2,7 @@ package app.dongjeon.domain.admin.service;
 
 import app.dongjeon.common.exception.ApiException;
 import app.dongjeon.common.exception.ErrorType;
+import app.dongjeon.domain.admin.dto.IssueResponse;
 import app.dongjeon.domain.admin.dto.ReviewQueueItemResponse;
 import app.dongjeon.domain.admin.dto.ReviewRegionResponse;
 import app.dongjeon.domain.admin.dto.ReviewRejectRequest;
@@ -10,11 +11,13 @@ import app.dongjeon.domain.admin.entity.AdminTargetType;
 import app.dongjeon.domain.leaflet.dto.LeafletImageResponse;
 import app.dongjeon.domain.leaflet.entity.Leaflet;
 import app.dongjeon.domain.leaflet.entity.LeafletAttachment;
+import app.dongjeon.domain.leaflet.entity.LeafletIssueStatus;
 import app.dongjeon.domain.leaflet.entity.LeafletRejectReason;
 import app.dongjeon.domain.leaflet.entity.LeafletReview;
 import app.dongjeon.domain.leaflet.entity.LeafletReviewStatus;
 import app.dongjeon.domain.leaflet.entity.LeafletStatus;
 import app.dongjeon.domain.leaflet.repository.LeafletAttachmentRepository;
+import app.dongjeon.domain.leaflet.repository.LeafletIssueRepository;
 import app.dongjeon.domain.leaflet.repository.LeafletRepository;
 import app.dongjeon.domain.leaflet.repository.LeafletReviewRepository;
 import app.dongjeon.domain.region.entity.Region;
@@ -48,6 +51,7 @@ public class AdminReviewService {
     private final LeafletAttachmentRepository attachmentRepository;
     private final RegionRepository regionRepository;
     private final StoreRepository storeRepository;
+    private final LeafletIssueRepository issueRepository;
     private final AdminAuditLogWriter auditLogWriter;
     private final Clock clock;
 
@@ -68,9 +72,14 @@ public class AdminReviewService {
         Map<String, Region> regions = regionRepository.findAllById(regionCodes).stream()
                 .collect(Collectors.toMap(Region::getCode, Function.identity()));
         Set<Integer> storesWithApproved = leafletRepository.findStoreIdsWithApprovedLeaflet(storeIds);
+        Map<Integer, List<IssueResponse>> issues = issueRepository
+                .findAllByLeaflet_IdInAndStatusOrderByCreatedAtAscIdAsc(leafletIds, LeafletIssueStatus.RECEIVED).stream()
+                .collect(Collectors.groupingBy(i -> i.getLeaflet().getId(),
+                        Collectors.mapping(IssueResponse::from, Collectors.toList())));
 
         return reviews.stream()
-                .map(review -> toQueueItem(review, attachments, regions, storesWithApproved))
+                .map(review -> toQueueItem(review, attachments, regions, storesWithApproved,
+                        issues.getOrDefault(review.getLeaflet().getId(), List.of())))
                 .toList();
     }
 
@@ -136,7 +145,8 @@ public class AdminReviewService {
     }
 
     private ReviewQueueItemResponse toQueueItem(LeafletReview review, Map<Integer, List<LeafletAttachment>> attachments,
-                                                Map<String, Region> regions, Set<Integer> storesWithApproved) {
+                                                Map<String, Region> regions, Set<Integer> storesWithApproved,
+                                                List<IssueResponse> issues) {
         Leaflet leaflet = review.getLeaflet();
         Store store = leaflet.getStore();
         List<String> imageUrls = attachments.getOrDefault(leaflet.getId(), List.of()).stream()
@@ -155,6 +165,6 @@ public class AdminReviewService {
                 leaflet.getCategory().getCode(), leaflet.getTitle(), leaflet.getSummary(), leaflet.getDescription(),
                 leaflet.getLinkUrl(), leaflet.getStartAt(), leaflet.getEndAt(), imageUrls, regionResponses,
                 store.getId(), store.getName(), address, store.getPhone(),
-                !storesWithApproved.contains(store.getId()), leaflet.getApprovedAt() != null);
+                !storesWithApproved.contains(store.getId()), leaflet.getApprovedAt() != null, issues);
     }
 }

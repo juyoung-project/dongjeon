@@ -17,10 +17,11 @@ import java.util.Set;
 public class LeafletEventService {
 
     // SAVE·UNSAVE 는 저장 API 가 서버에서 남기므로 받지 않는다.
-    private static final Set<LeafletEventType> ACCEPTED_TYPES = Set.of(
-            LeafletEventType.VIEW, LeafletEventType.CALL, LeafletEventType.DIRECTIONS, LeafletEventType.URL_CLICK);
-    private static final Set<LeafletEventSource> ACCEPTED_SOURCES = Set.of(
-            LeafletEventSource.HOME, LeafletEventSource.CATEGORY, LeafletEventSource.SEARCH, LeafletEventSource.SAVED);
+    private static final Set<LeafletEventType> ACCEPTED_TYPES = Set.of(LeafletEventType.VIEW, LeafletEventType.CALL,
+            LeafletEventType.DIRECTIONS, LeafletEventType.URL_CLICK, LeafletEventType.SHARE);
+    // STORE_PAGE 는 가게 화면이 아직 없어 받지 않는다.
+    private static final Set<LeafletEventSource> ACCEPTED_SOURCES = Set.of(LeafletEventSource.HOME,
+            LeafletEventSource.CATEGORY, LeafletEventSource.SEARCH, LeafletEventSource.SAVED, LeafletEventSource.SHARE_LINK);
 
     private static final String EVENT_ID_UNIQUE_KEY = "uq_leaflet_events_event_id";
 

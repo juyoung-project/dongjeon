@@ -58,7 +58,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 class MyLeafletControllerTest {
 
-    private static final String URL = "/api/v1/stores/me/leaflets";
+    private static final String URL = "/api/v1/stores/12/leaflets";
     private static final String CREATE_BODY = """
             {"categoryId":1,"title":"제목","summary":"요약","description":"설명","linkUrl":"https://example.com",
              "startDate":"2026-12-10","endDate":"2026-12-20","regionCodes":["3017010100"],"requestReview":false}
@@ -107,14 +107,14 @@ class MyLeafletControllerTest {
 
     @Test
     void createLeaflet_merchant_multipart_ok() throws Exception {
-        when(leafletService.createLeaflet(eq(1), any(LeafletCreateRequest.class), any())).thenReturn(7);
+        when(leafletService.createLeaflet(eq(1), eq(12), any(LeafletCreateRequest.class), any())).thenReturn(7);
 
         mockMvc.perform(withRole(createRequest(CREATE_BODY).file(image("a.jpg")).file(image("b.jpg")), UserRole.MERCHANT))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").value(7));
 
         ArgumentCaptor<LeafletCreateRequest> captor = ArgumentCaptor.forClass(LeafletCreateRequest.class);
-        verify(leafletService).createLeaflet(eq(1), captor.capture(), argThat(list -> list.size() == 2));
+        verify(leafletService).createLeaflet(eq(1), eq(12), captor.capture(), argThat(list -> list.size() == 2));
         assertThat(captor.getValue().startDate()).isEqualTo(LocalDate.of(2026, 12, 10));
         assertThat(captor.getValue().regionCodes()).containsExactly("3017010100");
     }
@@ -124,7 +124,7 @@ class MyLeafletControllerTest {
         mockMvc.perform(withRole(createRequest(CREATE_BODY), UserRole.MERCHANT))
                 .andExpect(status().isOk());
 
-        verify(leafletService).createLeaflet(eq(1), any(LeafletCreateRequest.class), eq(List.of()));
+        verify(leafletService).createLeaflet(eq(1), eq(12), any(LeafletCreateRequest.class), eq(List.of()));
     }
 
     @Test
@@ -163,7 +163,7 @@ class MyLeafletControllerTest {
                         .file(image("a.jpg")), UserRole.MERCHANT))
                 .andExpect(status().isOk());
 
-        verify(leafletService).updateLeaflet(eq(1), eq(5),
+        verify(leafletService).updateLeaflet(eq(1), eq(12), eq(5),
                 argThat(request -> request.images().equals(
                         List.of(new LeafletImageSlot(3, null), new LeafletImageSlot(null, 0)))),
                 argThat(list -> list.size() == 1));
@@ -182,7 +182,7 @@ class MyLeafletControllerTest {
 
     @Test
     void getMyLeaflet_merchant_ok() throws Exception {
-        when(leafletService.getMyLeaflet(1, 5)).thenReturn(new MyLeafletDetailResponse(5, 1, "제목", "요약", null, null,
+        when(leafletService.getMyLeaflet(1, 12, 5)).thenReturn(new MyLeafletDetailResponse(5, 1, "제목", "요약", null, null,
                 LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 20), List.of("3017010100"), List.of(),
                 LeafletPhase.DRAFT, null, null));
 
@@ -198,12 +198,12 @@ class MyLeafletControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"endDate\":\"2026-12-30\"}"))
                 .andExpect(status().isOk());
 
-        verify(leafletService).extendLeaflet(1, 5, new LeafletExtendRequest(LocalDate.of(2026, 12, 30)));
+        verify(leafletService).extendLeaflet(1, 12, 5, new LeafletExtendRequest(LocalDate.of(2026, 12, 30)));
     }
 
     @Test
     void repostLeaflet_returnsNewId() throws Exception {
-        when(leafletService.repostLeaflet(1, 5)).thenReturn(9);
+        when(leafletService.repostLeaflet(1, 12, 5)).thenReturn(9);
 
         mockMvc.perform(withRole(post(URL + "/5/repost"), UserRole.MERCHANT))
                 .andExpect(status().isOk())

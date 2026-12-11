@@ -6,12 +6,15 @@ import app.dongjeon.common.geo.AddressGeocoder;
 import app.dongjeon.common.geo.GeocodedAddress;
 import app.dongjeon.domain.store.dto.StoreCreateRequest;
 import app.dongjeon.domain.store.dto.StoreResponse;
+import app.dongjeon.domain.store.dto.StoreSummaryResponse;
 import app.dongjeon.domain.store.dto.StoreUpdateRequest;
 import app.dongjeon.domain.store.entity.Store;
 import app.dongjeon.domain.store.repository.StoreRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -28,12 +31,19 @@ public class StoreService {
     }
 
     @Transactional(readOnly = true)
-    public StoreResponse getMyStore(Integer userId) {
-        return StoreResponse.from(findByUser(userId));
+    public List<StoreSummaryResponse> getMyStoreList(Integer userId) {
+        return storeRepository.findAllByUser_IdAndDeletedAtIsNullOrderByIdAsc(userId).stream()
+                .map(StoreSummaryResponse::from)
+                .toList();
     }
 
-    public void updateMyStore(Integer userId, StoreUpdateRequest request) {
-        Store store = findByUser(userId);
+    @Transactional(readOnly = true)
+    public StoreResponse getMyStore(Integer userId, Integer storeId) {
+        return StoreResponse.from(findOwnedStore(userId, storeId));
+    }
+
+    public void updateMyStore(Integer userId, Integer storeId, StoreUpdateRequest request) {
+        Store store = findOwnedStore(userId, storeId);
         // 동이 아직 없는 가게는 주소가 그대로여도 다시 변환해 동을 채운다.
         boolean addressChanged = !request.roadAddress().equals(store.getRoadAddress());
         GeocodedAddress location = null;
@@ -42,11 +52,11 @@ public class StoreService {
         } else if (store.getRegionCode() == null) {
             location = geocodeOrNull(request.roadAddress());
         }
-        storeWriter.updateStore(userId, request, location);
+        storeWriter.updateStore(userId, storeId, request, location);
     }
 
-    private Store findByUser(Integer userId) {
-        return storeRepository.findByUser_Id(userId)
+    private Store findOwnedStore(Integer userId, Integer storeId) {
+        return storeRepository.findByIdAndUser_IdAndDeletedAtIsNull(storeId, userId)
                 .orElseThrow(() -> new ApiException(ErrorType.STORE_NOT_FOUND));
     }
 

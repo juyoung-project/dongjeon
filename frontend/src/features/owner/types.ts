@@ -1,4 +1,4 @@
-import type { LeafletPhase, RejectReason } from "@/features/leaflets/types";
+import type { IssueReason, LeafletPhase, RejectReason } from "@/features/leaflets/types";
 
 // 백엔드 StoreStatus 와 같다.
 export type StoreStatus = "ACTIVE" | "INACTIVE";
@@ -17,6 +17,20 @@ export interface StoreDetail {
   addressDetail: string | null;
   regionCode: string | null;
   status: StoreStatus;
+}
+
+// 백엔드 StoreSummaryResponse 와 같다. 가게 바꾸기 목록용
+export interface StoreSummary {
+  id: number;
+  name: string;
+  status: StoreStatus;
+  regionCode: string | null;
+}
+
+// 지금 고른 가게와 내 가게 전체
+export interface CurrentStore {
+  store: StoreDetail;
+  stores: StoreSummary[];
 }
 
 // 좌표는 보내지 않는다. 서버가 roadAddress 로 계산한다.
@@ -52,6 +66,8 @@ export interface OwnerLeaflet {
   // 반려됐을 때만 값이 있다.
   rejectReason: RejectReason | null;
   rejectMemo: string | null;
+  // 신고로 내려진 전단의 신고 사유. 그 밖에는 빈 배열.
+  hiddenReasons: IssueReason[];
 }
 
 export interface DailyViews {

@@ -14,6 +14,7 @@
 - 게시 중인 전단(APPROVED 이고 오늘이 노출 기간 안)마다 최근 14일(시작일 이후만)의 leaflet_events 와 샘플 회원의 leaflet_saves 를 넣고,
   view_count 는 (기기, 날짜)별 VIEW 의 서로 다른 쌍 수(서버의 하루 한 번 집계와 같다), save_count 는 저장 행 수로 맞춘다.
   event_id·device_id 는 고정 네임스페이스의 uuid5 이고 시각은 CURDATE()/NOW() 기준 상대값이라 출력은 항상 같다.
+- 게시 중인 앞쪽 두 전단에 받음 상태 신고(leaflet_issues)를 넣는다. 관리자 신고 화면에 두 묶음이 보인다.
 - 업종은 categories.code 로 조회하고, 지역은 regions.sql 의 법정동코드를 쓴다. 주소·전화·사업자번호·좌표는 가짜 값이다.
 """
 
@@ -272,6 +273,35 @@ def build_event_sql(number, store_var, leaflet, published_index):
     return lines
 
 
+# 게시 중 전단 순번별 신고: (사유, 설명, 회원 순번 또는 None, 몇 시간 전)
+ISSUES = {
+    0: [
+        ("FALSE_INFO", "전단 가격과 매장 가격이 달라요", None, 5),
+        ("FALSE_INFO", None, None, 3),
+        ("CLOSED", "이번 주에 문을 닫았어요", 1, 1),
+    ],
+    1: [
+        ("ETC", "전화번호가 다른 가게로 연결돼요", None, 2),
+    ],
+}
+
+
+def build_issue_sql(number, published_index):
+    rows = []
+    for order, (reason, detail, user, hours) in enumerate(ISSUES.get(published_index, [])):
+        user_value = f"@user{user + 1}" if user is not None else "NULL"
+        rows.append(
+            f"(@leaflet{number}, {user_value}, {quote(sample_uuid(f'issue-device-{number}-{order}'))}, "
+            f"{quote(reason)}, {quote(detail)}, {hours_ago(hours)})"
+        )
+    if not rows:
+        return []
+    return [
+        "INSERT INTO leaflet_issues (leaflet_id, user_id, device_id, reason_code, detail, created_at) VALUES\n  "
+        + ",\n  ".join(rows) + ";"
+    ]
+
+
 def build_sql(files):
     lines = [
         "-- generate_sample_data.py 가 만든 로컬 확인용 샘플 데이터. 운영 DB 에 적용하지 않는다.",
@@ -338,6 +368,7 @@ def build_sql(files):
             )
         if is_published(leaflet):
             lines += build_event_sql(number, store_var, leaflet, published_index)
+            lines += build_issue_sql(number, published_index)
             published_index += 1
         lines.append("")
 

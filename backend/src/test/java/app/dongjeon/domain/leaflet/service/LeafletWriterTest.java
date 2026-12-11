@@ -79,12 +79,12 @@ class LeafletWriterTest {
                 attachmentRepository, reviewRepository, clock);
 
         store = Store.builder().name("봉명 헬스").build();
-        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.of(store));
+        when(storeRepository.findByIdAndUser_IdAndDeletedAtIsNull(12, 1)).thenReturn(Optional.of(store));
         when(categoryRepository.findByIdAndActiveTrueAndDeletedAtIsNull(2))
                 .thenReturn(Optional.of(Category.builder().code("fitness").build()));
-        when(regionRepository.countByCodeInAndActiveTrueAndDeletedAtIsNull(any())).thenAnswer(
+        when(regionRepository.countByCodeInAndOpenTrueAndActiveTrueAndDeletedAtIsNull(any())).thenAnswer(
                 invocation -> (long) ((java.util.Collection<?>) invocation.getArgument(0)).size());
-        when(regionRepository.findAllByCodeInAndActiveTrueAndDeletedAtIsNull(any())).thenAnswer(
+        when(regionRepository.findAllByCodeInAndOpenTrueAndActiveTrueAndDeletedAtIsNull(any())).thenAnswer(
                 invocation -> ((java.util.Collection<String>) invocation.<java.util.Collection<String>>getArgument(0))
                         .stream().map(code -> Region.builder().code(code).build()).toList());
         when(leafletRepository.save(any(Leaflet.class))).thenAnswer(invocation -> {
@@ -96,7 +96,7 @@ class LeafletWriterTest {
 
     @Test
     void createLeaflet_draft_savesWithoutReview() {
-        Integer id = writer.createLeaflet(1, request(false, "2026-12-10", "2026-12-20", List.of("A")), List.of());
+        Integer id = writer.createLeaflet(1, 12, request(false, "2026-12-10", "2026-12-20", List.of("A")), List.of());
 
         Leaflet saved = savedLeaflet();
         assertThat(id).isEqualTo(9);
@@ -109,7 +109,7 @@ class LeafletWriterTest {
 
     @Test
     void createLeaflet_requestReview_pendingWithReviewRow() {
-        writer.createLeaflet(1, request(true, "2026-12-10", "2026-12-20", List.of("A")), List.of(image("a")));
+        writer.createLeaflet(1, 12, request(true, "2026-12-10", "2026-12-20", List.of("A")), List.of(image("a")));
 
         ArgumentCaptor<LeafletReview> review = ArgumentCaptor.forClass(LeafletReview.class);
         verify(reviewRepository).save(review.capture());
@@ -142,7 +142,7 @@ class LeafletWriterTest {
 
     @Test
     void createLeaflet_period90Days_ok() {
-        writer.createLeaflet(1, request(false, "2026-12-08", "2027-03-07", List.of("A")), List.of());
+        writer.createLeaflet(1, 12, request(false, "2026-12-08", "2027-03-07", List.of("A")), List.of());
 
         verify(leafletRepository).save(any(Leaflet.class));
     }
@@ -166,7 +166,7 @@ class LeafletWriterTest {
 
     @Test
     void createLeaflet_inactiveRegion_rejected() {
-        doReturn(1L).when(regionRepository).countByCodeInAndActiveTrueAndDeletedAtIsNull(any());
+        doReturn(1L).when(regionRepository).countByCodeInAndOpenTrueAndActiveTrueAndDeletedAtIsNull(any());
 
         assertError(request(false, "2026-12-10", "2026-12-20", List.of("A", "B")), List.of(),
                 ErrorType.LEAFLET_REGION_INVALID);
@@ -188,14 +188,14 @@ class LeafletWriterTest {
 
     @Test
     void createLeaflet_noStore_rejected() {
-        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.empty());
+        when(storeRepository.findByIdAndUser_IdAndDeletedAtIsNull(12, 1)).thenReturn(Optional.empty());
 
         assertError(request(false, "2026-12-10", "2026-12-20", List.of("A")), List.of(), ErrorType.STORE_NOT_FOUND);
     }
 
     @Test
     void createLeaflet_imagesSavedInOrder() {
-        writer.createLeaflet(1, request(false, "2026-12-10", "2026-12-20", List.of("A")),
+        writer.createLeaflet(1, 12, request(false, "2026-12-10", "2026-12-20", List.of("A")),
                 List.of(image("a"), image("b")));
 
         ArgumentCaptor<LeafletAttachment> captor = ArgumentCaptor.forClass(LeafletAttachment.class);
@@ -253,7 +253,7 @@ class LeafletWriterTest {
         ReflectionTestUtils.setField(leaflet, "approvedAt", approvedAt);
         givenLeaflet(leaflet);
 
-        writer.updateLeaflet(1, 5, updateRequest(slot(11, null)), List.of());
+        writer.updateLeaflet(1, 12, 5, updateRequest(slot(11, null)), List.of());
 
         ArgumentCaptor<LeafletReview> review = ArgumentCaptor.forClass(LeafletReview.class);
         verify(reviewRepository).save(review.capture());
@@ -267,7 +267,7 @@ class LeafletWriterTest {
     void updateLeaflet_live_withoutImages_rejected() {
         givenLeaflet(leafletOf(LeafletPhase.LIVE));
 
-        assertThatThrownBy(() -> writer.updateLeaflet(1, 5, updateRequest(), List.of()))
+        assertThatThrownBy(() -> writer.updateLeaflet(1, 12, 5, updateRequest(), List.of()))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.LEAFLET_IMAGE_REQUIRED);
     }
@@ -277,7 +277,7 @@ class LeafletWriterTest {
         Leaflet leaflet = leafletOf(LeafletPhase.DRAFT);
         givenLeaflet(leaflet);
 
-        writer.updateLeaflet(1, 5, updateRequest(), List.of());
+        writer.updateLeaflet(1, 12, 5, updateRequest(), List.of());
 
         assertThat(leaflet.getStatus()).isEqualTo(LeafletStatus.DRAFT);
         assertThat(leaflet.getTitle()).isEqualTo("수정 제목");
@@ -290,7 +290,7 @@ class LeafletWriterTest {
         LeafletUpdateRequest request = new LeafletUpdateRequest(2, "수정 제목", "한 줄", null, null,
                 LocalDate.parse("2026-12-21"), LocalDate.parse("2026-12-20"), List.of("A"), List.of());
 
-        assertThatThrownBy(() -> writer.updateLeaflet(1, 5, request, List.of()))
+        assertThatThrownBy(() -> writer.updateLeaflet(1, 12, 5, request, List.of()))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.LEAFLET_PERIOD_INVALID);
     }
@@ -302,7 +302,7 @@ class LeafletWriterTest {
         LeafletAttachment b = attachment(leaflet, 12, "b", 1);
         givenLeaflet(leaflet, a, b);
 
-        writer.updateLeaflet(1, 5, updateRequest(slot(null, 0), slot(11, null)), List.of(image("n")));
+        writer.updateLeaflet(1, 12, 5, updateRequest(slot(null, 0), slot(11, null)), List.of(image("n")));
 
         ArgumentCaptor<LeafletAttachment> saved = ArgumentCaptor.forClass(LeafletAttachment.class);
         verify(attachmentRepository).save(saved.capture());
@@ -318,7 +318,7 @@ class LeafletWriterTest {
         Leaflet leaflet = leafletOf(LeafletPhase.DRAFT);
         givenLeaflet(leaflet);
 
-        assertThatThrownBy(() -> writer.updateLeaflet(1, 5, updateRequest(slot(99, null)), List.of()))
+        assertThatThrownBy(() -> writer.updateLeaflet(1, 12, 5, updateRequest(slot(99, null)), List.of()))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.INVALID_REQUEST);
     }
@@ -327,7 +327,7 @@ class LeafletWriterTest {
     void updateLeaflet_duplicateAttachmentId_rejected() {
         givenLeaflet(leafletOf(LeafletPhase.DRAFT));
 
-        assertThatThrownBy(() -> writer.updateLeaflet(1, 5, updateRequest(slot(11, null), slot(11, null)), List.of()))
+        assertThatThrownBy(() -> writer.updateLeaflet(1, 12, 5, updateRequest(slot(11, null), slot(11, null)), List.of()))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.INVALID_REQUEST);
     }
@@ -337,7 +337,7 @@ class LeafletWriterTest {
         givenLeaflet(leafletOf(LeafletPhase.DRAFT));
         ReflectionTestUtils.setField(store, "status", StoreStatus.INACTIVE);
 
-        assertThatThrownBy(() -> writer.updateLeaflet(1, 5, updateRequest(), List.of()))
+        assertThatThrownBy(() -> writer.updateLeaflet(1, 12, 5, updateRequest(), List.of()))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.STORE_NOT_ACTIVE);
     }
@@ -348,7 +348,7 @@ class LeafletWriterTest {
         givenLeaflet(leaflet);
         ReflectionTestUtils.setField(store, "status", StoreStatus.INACTIVE);
 
-        writer.hideLeaflet(1, 5);
+        writer.hideLeaflet(1, 12, 5);
 
         assertThat(leaflet.getStatus()).isEqualTo(LeafletStatus.HIDDEN);
     }
@@ -358,7 +358,7 @@ class LeafletWriterTest {
         Leaflet leaflet = leafletOf(LeafletPhase.LIVE);
         givenLeaflet(leaflet);
 
-        writer.hideLeaflet(1, 5);
+        writer.hideLeaflet(1, 12, 5);
 
         assertThat(leaflet.getStatus()).isEqualTo(LeafletStatus.HIDDEN);
         assertThat(leaflet.getHiddenAt()).isEqualTo(TODAY.atTime(10, 0));
@@ -369,7 +369,7 @@ class LeafletWriterTest {
         Leaflet leaflet = leafletOf(LeafletPhase.DRAFT);
         givenLeaflet(leaflet);
 
-        writer.requestReview(1, 5);
+        writer.requestReview(1, 12, 5);
 
         assertThat(leaflet.getStatus()).isEqualTo(LeafletStatus.PENDING);
         verify(reviewRepository).save(any(LeafletReview.class));
@@ -378,9 +378,9 @@ class LeafletWriterTest {
     @Test
     void requestReview_inactiveRegion_rejected() {
         givenLeaflet(leafletOf(LeafletPhase.DRAFT));
-        doReturn(0L).when(regionRepository).countByCodeInAndActiveTrueAndDeletedAtIsNull(any());
+        doReturn(0L).when(regionRepository).countByCodeInAndOpenTrueAndActiveTrueAndDeletedAtIsNull(any());
 
-        assertThatThrownBy(() -> writer.requestReview(1, 5))
+        assertThatThrownBy(() -> writer.requestReview(1, 12, 5))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.LEAFLET_REGION_INVALID);
     }
@@ -389,7 +389,7 @@ class LeafletWriterTest {
     void requestReview_noImage_rejected() {
         givenLeaflet(leafletOf(LeafletPhase.DRAFT), List.of());
 
-        assertThatThrownBy(() -> writer.requestReview(1, 5))
+        assertThatThrownBy(() -> writer.requestReview(1, 12, 5))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.LEAFLET_IMAGE_REQUIRED);
     }
@@ -402,7 +402,7 @@ class LeafletWriterTest {
         when(reviewRepository.findFirstByLeaflet_IdAndStatusOrderByIdDesc(5, LeafletReviewStatus.PENDING))
                 .thenReturn(Optional.of(review));
 
-        writer.cancelReview(1, 5);
+        writer.cancelReview(1, 12, 5);
 
         assertThat(review.getStatus()).isEqualTo(LeafletReviewStatus.CANCELED);
         assertThat(leaflet.getStatus()).isEqualTo(LeafletStatus.DRAFT);
@@ -413,7 +413,7 @@ class LeafletWriterTest {
         Leaflet leaflet = leafletOf(LeafletPhase.LIVE);
         givenLeaflet(leaflet);
 
-        writer.extendLeaflet(1, 5, new LeafletExtendRequest(LocalDate.parse("2026-12-25")));
+        writer.extendLeaflet(1, 12, 5, new LeafletExtendRequest(LocalDate.parse("2026-12-25")));
 
         assertThat(leaflet.getEndAt()).isEqualTo(LocalDateTime.of(2026, 12, 25, 23, 59, 59));
         assertThat(leaflet.getStatus()).isEqualTo(LeafletStatus.APPROVED);
@@ -440,7 +440,7 @@ class LeafletWriterTest {
         LeafletAttachment b = attachment(original, 12, "b", 1);
         givenLeaflet(original, a, b);
 
-        Integer id = writer.repostLeaflet(1, 5);
+        Integer id = writer.repostLeaflet(1, 12, 5);
 
         Leaflet copy = savedLeaflet();
         ArgumentCaptor<LeafletAttachment> saved = ArgumentCaptor.forClass(LeafletAttachment.class);
@@ -459,11 +459,11 @@ class LeafletWriterTest {
     }
 
     @Test
-    void repostLeaflet_inactiveRegion_droppedFromCopy() {
+    void repostLeaflet_closedRegion_droppedFromCopy() {
         givenLeaflet(leafletOf(LeafletPhase.EXPIRED));
-        doReturn(List.of()).when(regionRepository).findAllByCodeInAndActiveTrueAndDeletedAtIsNull(any());
+        doReturn(List.of()).when(regionRepository).findAllByCodeInAndOpenTrueAndActiveTrueAndDeletedAtIsNull(any());
 
-        writer.repostLeaflet(1, 5);
+        writer.repostLeaflet(1, 12, 5);
 
         assertThat(savedLeaflet().getRegionCodes()).isEmpty();
     }
@@ -473,7 +473,7 @@ class LeafletWriterTest {
         givenLeaflet(leafletOf(LeafletPhase.HIDDEN));
         ReflectionTestUtils.setField(store, "status", StoreStatus.INACTIVE);
 
-        assertThatThrownBy(() -> writer.repostLeaflet(1, 5))
+        assertThatThrownBy(() -> writer.repostLeaflet(1, 12, 5))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.STORE_NOT_ACTIVE);
     }
@@ -483,23 +483,23 @@ class LeafletWriterTest {
         Leaflet leaflet = leafletOf(LeafletPhase.DRAFT);
         givenLeaflet(leaflet);
 
-        writer.deleteLeaflet(1, 5);
+        writer.deleteLeaflet(1, 12, 5);
 
         assertThat(leaflet.getDeletedAt()).isNotNull();
     }
 
     @Test
     void actions_noStore_storeNotFound() {
-        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.empty());
+        when(storeRepository.findByIdAndUser_IdAndDeletedAtIsNull(12, 1)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> writer.hideLeaflet(1, 5))
+        assertThatThrownBy(() -> writer.hideLeaflet(1, 12, 5))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.STORE_NOT_FOUND);
     }
 
     @Test
     void actions_foreignLeaflet_notFound() {
-        assertThatThrownBy(() -> writer.hideLeaflet(1, 77))
+        assertThatThrownBy(() -> writer.hideLeaflet(1, 12, 77))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.LEAFLET_NOT_FOUND);
         verifyNoInteractions(reviewRepository);
@@ -507,19 +507,19 @@ class LeafletWriterTest {
 
     private void perform(String action) {
         switch (action) {
-            case "update" -> writer.updateLeaflet(1, 5, updateRequest(slot(11, null)), List.of());
-            case "requestReview" -> writer.requestReview(1, 5);
-            case "cancelReview" -> writer.cancelReview(1, 5);
-            case "extend" -> writer.extendLeaflet(1, 5, new LeafletExtendRequest(LocalDate.parse("2026-12-25")));
-            case "hide" -> writer.hideLeaflet(1, 5);
-            case "repost" -> writer.repostLeaflet(1, 5);
-            case "delete" -> writer.deleteLeaflet(1, 5);
+            case "update" -> writer.updateLeaflet(1, 12, 5, updateRequest(slot(11, null)), List.of());
+            case "requestReview" -> writer.requestReview(1, 12, 5);
+            case "cancelReview" -> writer.cancelReview(1, 12, 5);
+            case "extend" -> writer.extendLeaflet(1, 12, 5, new LeafletExtendRequest(LocalDate.parse("2026-12-25")));
+            case "hide" -> writer.hideLeaflet(1, 12, 5);
+            case "repost" -> writer.repostLeaflet(1, 12, 5);
+            case "delete" -> writer.deleteLeaflet(1, 12, 5);
             default -> throw new IllegalArgumentException(action);
         }
     }
 
     private void assertExtendRejected(String endDate) {
-        assertThatThrownBy(() -> writer.extendLeaflet(1, 5, new LeafletExtendRequest(LocalDate.parse(endDate))))
+        assertThatThrownBy(() -> writer.extendLeaflet(1, 12, 5, new LeafletExtendRequest(LocalDate.parse(endDate))))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.LEAFLET_EXTEND_INVALID);
     }
@@ -533,7 +533,7 @@ class LeafletWriterTest {
     }
 
     private void givenLeaflet(Leaflet leaflet, List<LeafletAttachment> attachments) {
-        when(leafletRepository.findByIdAndOwnerForUpdate(5, 1)).thenReturn(Optional.of(leaflet));
+        when(leafletRepository.findByIdAndStoreForUpdate(5, 12)).thenReturn(Optional.of(leaflet));
         when(attachmentRepository.findAllByLeaflet_IdInAndDeletedAtIsNullOrderBySortOrderAsc(List.of(5)))
                 .thenReturn(attachments);
     }
@@ -572,7 +572,7 @@ class LeafletWriterTest {
     }
 
     private void assertError(LeafletCreateRequest request, List<StoredImage> images, ErrorType type) {
-        assertThatThrownBy(() -> writer.createLeaflet(1, request, images))
+        assertThatThrownBy(() -> writer.createLeaflet(1, 12, request, images))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(type);
     }

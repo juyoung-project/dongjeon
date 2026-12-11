@@ -28,13 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  getReviewQueue,
-  getStore,
-  getStoreList,
-  resumeStore,
-  suspendStore,
-} from "@/features/admin/api";
+import { getStore, getStoreList, resumeStore, suspendStore } from "@/features/admin/api";
 import type { AdminStoreDetail, AdminStoreSummary } from "@/features/admin/types";
 import { LEAFLET_PHASE_LABELS, type LeafletPhase } from "@/features/leaflets/types";
 import type { StoreStatus } from "@/features/owner/types";
@@ -89,7 +83,6 @@ export function StoreManagePage() {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [pendingCount, setPendingCount] = useState<number | undefined>();
 
   // 늦게 도착한 이전 요청이 최신 결과를 덮지 않도록 마지막 요청만 반영한다.
   const listRequest = useRef(0);
@@ -111,13 +104,6 @@ export function StoreManagePage() {
   useEffect(() => {
     loadList();
   }, [loadList]);
-
-  // 사이드바 배지용이라 불러오지 못하면 숫자를 생략한다.
-  useEffect(() => {
-    getReviewQueue()
-      .then((queue) => setPendingCount(queue.length))
-      .catch(() => undefined);
-  }, []);
 
   // 불러오지 못하면 false. 이전 상태를 남기지 않도록 상세를 닫는다.
   const openDetail = async (storeId: number): Promise<boolean> => {
@@ -184,7 +170,7 @@ export function StoreManagePage() {
     : [];
 
   return (
-    <AdminLayout pendingCount={pendingCount}>
+    <AdminLayout>
       <div className="flex flex-col gap-1">
         <h1 className="text-[26px] font-bold">업체 관리</h1>
         <span className="text-sm text-muted-foreground">
@@ -315,6 +301,25 @@ export function StoreManagePage() {
                   <dt className="text-muted-foreground">휴대폰</dt>
                   <dd>{detail.ownerPhone ?? "-"}</dd>
                 </dl>
+                {detail.otherStores.length > 0 && (
+                  <div className="border-t pt-4 text-sm">
+                    <p className="mb-2 text-muted-foreground">같은 사장님의 다른 가게</p>
+                    <ul className="flex flex-col gap-1">
+                      {detail.otherStores.map((other) => (
+                        <li key={other.id}>
+                          <button
+                            type="button"
+                            onClick={() => void openDetail(other.id)}
+                            className="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
+                          >
+                            <span className="truncate font-medium">{other.name}</span>
+                            <StatusBadge status={other.status} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <div className="border-t pt-4 text-sm">
                   <p className="mb-2 text-muted-foreground">전단</p>
                   {counts.length === 0 ? (

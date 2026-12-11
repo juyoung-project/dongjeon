@@ -7,7 +7,8 @@ import { ErrorAlert } from "@/components/common/ErrorAlert";
 import { FullPageSpinner } from "@/components/common/FullPageSpinner";
 import { getCategoryList } from "@/features/leaflets/api";
 import type { Category, LeafletPhase } from "@/features/leaflets/types";
-import { getMyLeaflet, getMyStoreOrNull, requestReview, updateLeaflet } from "@/features/owner/api";
+import { useOwnerStoreContext } from "@/features/owner/ownerStoreContext";
+import { getMyLeaflet, requestReview, updateLeaflet } from "@/features/owner/api";
 import { LeafletForm, type PickedImage } from "@/features/owner/components/LeafletForm";
 import type {
   LeafletImageSlot,
@@ -15,7 +16,7 @@ import type {
   MyLeafletDetail,
   StoreDetail,
 } from "@/features/owner/types";
-import { getServiceRegions } from "@/features/region/api";
+import { getOpenRegionList } from "@/features/region/api";
 import type { Region } from "@/features/region/regions";
 import { ROUTES } from "@/lib/constants";
 
@@ -28,7 +29,7 @@ interface PageData {
   leaflet: MyLeafletDetail;
   categories: Category[];
   regions: Region[];
-  store: StoreDetail | null;
+  store: StoreDetail;
 }
 
 // 화면 순서대로 슬롯을 만든다. newFileIndex 는 newImages(고른 순서의 새 파일) 안의 순번이다.
@@ -45,6 +46,7 @@ function toImageSlots(images: PickedImage[]): { slots: LeafletImageSlot[]; newIm
 export function LeafletEditPage() {
   const navigate = useNavigate();
   const leafletId = Number(useParams().leafletId);
+  const store = useOwnerStoreContext().current?.store ?? null;
   const [data, setData] = useState<PageData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -52,13 +54,10 @@ export function LeafletEditPage() {
   const decision = useRef<((confirmed: boolean) => void) | null>(null);
 
   useEffect(() => {
-    Promise.all([
-      getMyLeaflet(leafletId),
-      getCategoryList(),
-      getServiceRegions(),
-      getMyStoreOrNull(),
-    ])
-      .then(([leaflet, categories, regions, store]) => {
+    // 전단은 지금 고른 가게에서 찾는다. 다른 가게의 전단이면 불러오지 못한 것으로 안내한다.
+    if (!store) return;
+    Promise.all([getMyLeaflet(store.id, leafletId), getCategoryList(), getOpenRegionList()])
+      .then(([leaflet, categories, regions]) => {
         if (!EDITABLE_PHASES.includes(leaflet.phase)) {
           toast("이 상태의 전단은 고칠 수 없어요.");
           navigate(ROUTES.owner, { replace: true });
@@ -67,7 +66,7 @@ export function LeafletEditPage() {
         setData({ leaflet, categories, regions, store });
       })
       .catch(() => setLoadError("전단을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요."));
-  }, [leafletId, navigate]);
+  }, [leafletId, navigate, store]);
 
   const askConfirm = () =>
     new Promise<boolean>((resolve) => {
@@ -90,8 +89,8 @@ export function LeafletEditPage() {
     const { slots, newImages } = toImageSlots(images);
     setSubmitting(true);
     try {
-      await updateLeaflet(leafletId, { ...values, images: slots }, newImages);
-      if (wantsReview && !rereview) await requestReview(leafletId);
+      await updateLeaflet(data.store.id, leafletId, { ...values, images: slots }, newImages);
+      if (wantsReview && !rereview) await requestReview(data.store.id, leafletId);
       toast(
         rereview || wantsReview ? "심사를 요청했어요. 승인되면 알려드려요." : "임시 저장했어요.",
       );
@@ -129,8 +128,9 @@ export function LeafletEditPage() {
           </span>
         </div>
 
+        {!store && <ErrorAlert message="등록된 가게가 없어요." />}
         {loadError && <ErrorAlert message={loadError} />}
-        {!data && !loadError && <FullPageSpinner />}
+        {store && !data && !loadError && <FullPageSpinner />}
         {data && (
           <LeafletForm
             initial={data.leaflet}

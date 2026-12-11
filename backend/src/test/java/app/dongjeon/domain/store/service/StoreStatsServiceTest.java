@@ -45,7 +45,7 @@ class StoreStatsServiceTest {
     void setUp() {
         Store store = mock(Store.class);
         when(store.getId()).thenReturn(STORE_ID);
-        when(storeRepository.findByUser_Id(1)).thenReturn(Optional.of(store));
+        when(storeRepository.findByIdAndUser_IdAndDeletedAtIsNull(12, 1)).thenReturn(Optional.of(store));
     }
 
     private void givenRows(EventStatsRow... rows) {
@@ -67,7 +67,7 @@ class StoreStatsServiceTest {
                 row(LeafletEventType.DIRECTIONS, "2026-12-10T11:00:00"),
                 row(LeafletEventType.DIRECTIONS, "2026-12-09T11:00:00"));
 
-        WeeklyStatsResponse stats = service.getMyWeeklyStats(1);
+        WeeklyStatsResponse stats = service.getMyWeeklyStats(1, 12);
 
         assertThat(stats.views()).isEqualTo(3);
         assertThat(stats.saves()).isEqualTo(1);
@@ -84,7 +84,7 @@ class StoreStatsServiceTest {
                 row(LeafletEventType.CALL, "2026-11-27T11:00:00"),
                 row(LeafletEventType.DIRECTIONS, "2026-12-02T11:00:00"));
 
-        WeeklyStatsResponse stats = service.getMyWeeklyStats(1);
+        WeeklyStatsResponse stats = service.getMyWeeklyStats(1, 12);
 
         assertThat(stats.views()).isZero();
         assertThat(stats.previousViews()).isEqualTo(2);
@@ -98,7 +98,7 @@ class StoreStatsServiceTest {
                 row(LeafletEventType.VIEW, "2026-12-04T00:00:00"),
                 row(LeafletEventType.VIEW, "2026-12-03T23:59:59"));
 
-        WeeklyStatsResponse stats = service.getMyWeeklyStats(1);
+        WeeklyStatsResponse stats = service.getMyWeeklyStats(1, 12);
 
         assertThat(stats.views()).isEqualTo(1);
         assertThat(stats.previousViews()).isEqualTo(1);
@@ -119,7 +119,7 @@ class StoreStatsServiceTest {
                 row(LeafletEventType.VIEW, "2026-12-05T10:00:00"),
                 row(LeafletEventType.SAVE, "2026-12-07T10:00:00"));
 
-        List<DailyViewsResponse> daily = service.getMyWeeklyStats(1).daily();
+        List<DailyViewsResponse> daily = service.getMyWeeklyStats(1, 12).daily();
 
         assertThat(daily).extracting(DailyViewsResponse::label)
                 .containsExactly("금", "토", "일", "월", "화", "수", "목");
@@ -128,10 +128,10 @@ class StoreStatsServiceTest {
     }
 
     @Test
-    void getMyWeeklyStats_noStore_notFound() {
-        when(storeRepository.findByUser_Id(2)).thenReturn(Optional.empty());
+    void getMyWeeklyStats_othersStore_notFound() {
+        when(storeRepository.findByIdAndUser_IdAndDeletedAtIsNull(12, 2)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.getMyWeeklyStats(2))
+        assertThatThrownBy(() -> service.getMyWeeklyStats(2, 12))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.STORE_NOT_FOUND);
         verifyNoInteractions(eventRepository);

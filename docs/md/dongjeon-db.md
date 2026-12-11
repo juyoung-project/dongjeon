@@ -14,13 +14,14 @@ MySQL 8.0 · InnoDB · utf8mb4 (utf8mb4_0900_ai_ci) · 기준: 수정한 Workben
 | `user_social_info` | 소셜 로그인 연결 정보 (회원 1 : N 소셜 계정) | 7 |
 | `stores` | 가게 | 20 |
 | `categories` | 업종 | 9 |
-| `regions` | 법정동 읍면동 (서비스 지역 선택) | 8 |
+| `regions` | 법정동 읍면동 (서비스 지역 선택) | 9 |
 | `leaflets` | 전단 | 19 |
 | `leaflet_regions` | 전단 노출 동네 (전단 1 : N 동) | 2 |
 | `leaflet_attachments` | 전단 이미지 | 14 |
 | `leaflet_reviews` | 전단 심사 이력 (요청 1건 = 1행) | 9 |
 | `leaflet_saves` | 사용자가 저장한 전단 | 4 |
 | `leaflet_issues` | 잘못된 정보 알리기 | 11 |
+| `store_suggestions` | 빈 동네에서 이웃이 남긴 가게 추천 | 10 |
 | `leaflet_events` | 노출/조회/클릭 원본 기록 (90일 보관, FK 없음) | 11 |
 | `terms` | 약관 버전 | 8 |
 | `terms_agreements` | 약관 동의 이력 | 9 |
@@ -41,6 +42,7 @@ leaflets 1 ──< N leaflet_reviews   (leaflet_id → leaflets.id)
 leaflets 1 ──< N leaflet_saves   (leaflet_id → leaflets.id)
 users 1 ──< N leaflet_saves   (user_id → users.id)
 leaflets 1 ──< N leaflet_issues   (leaflet_id → leaflets.id)
+regions 1 ──< N store_suggestions   (region_code → regions.code)
 users 1 ──< N terms_agreements   (user_id → users.id)
 terms 1 ──< N terms_agreements   (terms_id → terms.id)
 users 1 ──< N admin_audit_logs   (admin_id → users.id)
@@ -109,7 +111,7 @@ users 1 ──< N admin_audit_logs   (admin_id → users.id)
 | `deleted_at` | DATETIME | Y |  | 삭제 일시 (소프트 삭제) |
 
 - UNIQUE `uq_stores_business_no` (business_no)
-- INDEX `idx_stores_user_id` (user_id)
+- INDEX `idx_stores_user_id` (user_id). 한 회원이 가게 여러 개를 둔다(앱에서 지우지 않은 가게 5개까지).
 - INDEX `idx_stores_location` (latitude, longitude)
 - FK `fk_stores_user`: user_id → users.id
 - FK `fk_stores_region`: region_code → regions.code
@@ -132,18 +134,22 @@ users 1 ──< N admin_audit_logs   (admin_id → users.id)
 
 ## regions — 법정동 읍면동 (서비스 지역 선택)
 
+선택은 전국(`is_active`), 전단 등록은 오픈 동네(`is_open`)만. 오픈 동네를 닫아도 이미 게시된 전단은 끝날 때까지 보인다.
+
 | 컬럼 | 타입 | NULL | 기본값 | 설명 |
 |---|---|---|---|---|
 | `code` | CHAR(10) |  |  | PK. 법정동코드 |
 | `sido` | VARCHAR(20) |  |  | 시도 (대전광역시) |
 | `sigungu` | VARCHAR(20) | Y |  | 시군구 (유성구, 청주시 흥덕구). 세종특별자치시처럼 시군구가 없으면 NULL |
 | `dong` | VARCHAR(20) |  |  | 읍면동 (봉명동) |
-| `is_active` | TINYINT UNSIGNED |  | 1 | 서비스 지역 여부 (1/0). 사용자 동네 선택에는 1인 행만 나온다 |
+| `is_active` | TINYINT UNSIGNED |  | 1 | 고를 수 있는 동 (1/0). 사용자 동네 선택·가게 추천에는 1인 행만 나온다 |
+| `is_open` | TINYINT UNSIGNED |  | 0 | 오픈 동네 (1/0). 사장님은 1인 동에만 전단을 걸 수 있다. 관리자 화면에서 바꾼다 |
 | `created_at` | DATETIME |  | CURRENT_TIMESTAMP | 생성 일시 |
 | `updated_at` | DATETIME |  | CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP | 수정 일시 |
 | `deleted_at` | DATETIME | Y |  | 폐지 일시. 법정동코드 파일에서 폐지된 동 |
 
 - INDEX `idx_regions_active` (is_active, sido, sigungu)
+- INDEX `idx_regions_open` (is_open)
 - 리(里) 단위는 넣지 않는다.
 - 데이터: 국토교통부 법정동코드 파일(공공데이터포털)을 `scripts/generate_regions_sql.py`로 변환한 `backend/src/main/resources/db/regions.sql`. 파일을 새로 받으면 같은 방법으로 다시 만들어 적용한다.
 - 동 중심 좌표는 법정동코드 파일에 없어 아직 컬럼을 두지 않는다.
@@ -183,7 +189,7 @@ users 1 ──< N admin_audit_logs   (admin_id → users.id)
 | 컬럼 | 타입 | NULL | 기본값 | 설명 |
 |---|---|---|---|---|
 | `leaflet_id` | INT UNSIGNED |  |  | PK. leaflets.id |
-| `region_code` | CHAR(10) |  |  | PK. 노출 동네 regions.code. 전단당 1~4곳, 서비스 지역만 |
+| `region_code` | CHAR(10) |  |  | PK. 노출 동네 regions.code. 전단당 1~4곳, 오픈 동네만 |
 
 - INDEX `idx_leaflet_regions_region_code` (region_code) — 동별 전단 목록 조회에 사용
 - FK `fk_leaflet_regions_leaflet`: leaflet_id → leaflets.id
@@ -262,6 +268,27 @@ users 1 ──< N admin_audit_logs   (admin_id → users.id)
 - INDEX `idx_leaflet_issues_leaflet_id` (leaflet_id)
 - INDEX `idx_leaflet_issues_status` (status, created_at)
 - FK `fk_leaflet_issues_leaflet`: leaflet_id → leaflets.id
+
+## store_suggestions — 빈 동네에서 이웃이 남긴 가게 추천
+
+운영팀이 대신 등록할 가게와 다음에 열 동네를 고르는 데 쓴다. 비로그인도 남길 수 있고 기기마다 하루 5건까지 받는다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 설명 |
+|---|---|---|---|---|
+| `id` | INT UNSIGNED AI |  |  | PK |
+| `region_code` | CHAR(10) |  |  | 추천한 동 regions.code |
+| `store_name` | VARCHAR(50) |  |  | 가게 이름 (앞뒤 공백 제거) |
+| `memo` | VARCHAR(200) | Y |  | 메모 |
+| `user_id` | INT UNSIGNED | Y |  | 추천한 회원 (로그인 시). FK 없음 |
+| `device_id` | CHAR(36) |  |  | 익명 기기 ID (UUID) |
+| `status` | ENUM('RECEIVED','CONTACTED','REGISTERED','DISMISSED') |  | 'RECEIVED' | 받음 / 연락함 / 등록됨 / 제외 |
+| `handled_by` | INT UNSIGNED | Y |  | 마지막으로 상태를 바꾼 관리자 users.id |
+| `handled_at` | DATETIME | Y |  | 마지막 상태 변경 일시 |
+| `created_at` | DATETIME |  | CURRENT_TIMESTAMP | 추천 일시 |
+
+- INDEX `idx_store_suggestions_device` (device_id, created_at): 하루 건수 제한
+- INDEX `idx_store_suggestions_region` (region_code, status)
+- FK `fk_store_suggestions_region`: region_code → regions.code
 
 ## leaflet_events — 노출/조회/클릭 원본 기록 (90일 보관, FK 없음)
 

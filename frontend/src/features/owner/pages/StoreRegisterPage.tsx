@@ -3,32 +3,36 @@ import { toast } from "sonner";
 import { OwnerLayout } from "@/components/layout/OwnerLayout";
 import { StoreForm } from "@/features/owner/components/StoreForm";
 import { createStore } from "@/features/owner/api";
+import { useOwnerStore } from "@/features/owner/useOwnerStore";
 import type { StoreCreateRequest } from "@/features/owner/types";
 import { getMe } from "@/features/users/api";
 import { useAuthStore } from "@/store/useAuthStore";
 import { isApiError } from "@/api/errors";
 import { ROUTES } from "@/lib/constants";
 
-const ALREADY_CONVERTED_CODE = "SC409";
+// 관리자 계정은 가게를 등록할 수 없다.
+const NOT_ALLOWED_CODE = "SC409";
 
-// 일반 회원이 가게를 등록해 사장님이 되는 화면
+// 가게 등록. 일반 회원은 첫 가게를 등록하면 사장님이 되고, 사장님은 가게를 더 등록한다.
 export function StoreRegisterPage() {
   const navigate = useNavigate();
 
   const onSubmit = async (values: StoreCreateRequest) => {
+    let storeId: number;
     try {
-      await createStore(values);
+      storeId = await createStore(values);
     } catch (e) {
-      // 다른 탭이나 재시도로 이미 전환된 경우, 현재 역할이 사장님·관리자면 가게 등록 화면을 벗어난다.
-      if (!isApiError(e) || e.code !== ALREADY_CONVERTED_CODE) throw e;
+      // 다른 탭에서 관리자로 바뀐 경우 가게 등록 화면을 벗어난다.
+      if (!isApiError(e) || e.code !== NOT_ALLOWED_CODE) throw e;
       const me = await getMe();
       useAuthStore.getState().setRole(me.role);
-      if (me.role === "MERCHANT" || me.role === "ADMIN") {
+      if (me.role === "ADMIN") {
         navigate(ROUTES.owner, { replace: true });
         return;
       }
       throw e;
     }
+    useOwnerStore.getState().chooseStore(storeId);
     try {
       const me = await getMe();
       useAuthStore.getState().setRole(me.role);

@@ -49,11 +49,13 @@ CREATE TABLE regions
     sigungu    VARCHAR(20),
     dong       VARCHAR(20)      NOT NULL,
     is_active  TINYINT UNSIGNED NOT NULL DEFAULT 1,
+    is_open    TINYINT UNSIGNED NOT NULL DEFAULT 0,
     created_at DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     deleted_at DATETIME,
     PRIMARY KEY (code),
-    KEY idx_regions_active (is_active, sido, sigungu)
+    KEY idx_regions_active (is_active, sido, sigungu),
+    KEY idx_regions_open (is_open)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_0900_ai_ci;
@@ -224,6 +226,26 @@ CREATE TABLE leaflet_issues
     KEY idx_leaflet_issues_leaflet_id (leaflet_id),
     KEY idx_leaflet_issues_status (status, created_at),
     CONSTRAINT fk_leaflet_issues_leaflet FOREIGN KEY (leaflet_id) REFERENCES leaflets (id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_0900_ai_ci;
+
+CREATE TABLE store_suggestions
+(
+    id          INT UNSIGNED                                                NOT NULL AUTO_INCREMENT,
+    region_code CHAR(10)                                                    NOT NULL,
+    store_name  VARCHAR(50)                                                 NOT NULL,
+    memo        VARCHAR(200),
+    user_id     INT UNSIGNED,
+    device_id   CHAR(36)                                                    NOT NULL,
+    status      ENUM ('RECEIVED','CONTACTED','REGISTERED','DISMISSED')      NOT NULL DEFAULT 'RECEIVED',
+    handled_by  INT UNSIGNED,
+    handled_at  DATETIME,
+    created_at  DATETIME                                                    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_store_suggestions_device (device_id, created_at),
+    KEY idx_store_suggestions_region (region_code, status),
+    CONSTRAINT fk_store_suggestions_region FOREIGN KEY (region_code) REFERENCES regions (code)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_0900_ai_ci;

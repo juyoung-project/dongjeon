@@ -24,6 +24,9 @@ public enum ErrorType {
     CATEGORY_INVALID(HttpStatus.BAD_REQUEST, "C400", "선택할 수 없는 업종입니다."),
     LEAFLET_LOCATION_REQUIRED(HttpStatus.BAD_REQUEST, "LL400", "가까운순은 현재 위치가 필요합니다."),
     REJECT_MEMO_REQUIRED(HttpStatus.BAD_REQUEST, "RM400", "기타 사유는 내용을 적어주세요."),
+    ISSUE_DETAIL_REQUIRED(HttpStatus.BAD_REQUEST, "ID400", "기타 사유는 내용을 적어주세요."),
+    SUGGESTION_REGION_INVALID(HttpStatus.BAD_REQUEST, "SR400", "추천할 수 없는 동네입니다."),
+    SUGGESTION_STORE_NAME_REQUIRED(HttpStatus.BAD_REQUEST, "SN400", "가게 이름을 입력해주세요."),
 
     // 401 ERROR
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "U401", "인증이 필요합니다"),
@@ -40,17 +43,27 @@ public enum ErrorType {
     STORE_NOT_FOUND(HttpStatus.NOT_FOUND, "S404", "등록된 가게가 없습니다."),
     REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "RV404", "심사를 찾을 수 없습니다."),
     LEAFLET_NOT_FOUND(HttpStatus.NOT_FOUND, "L404", "전단을 찾을 수 없습니다."),
+    REGION_NOT_FOUND(HttpStatus.NOT_FOUND, "RG404", "동네를 찾을 수 없습니다."),
+    CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "C404", "업종을 찾을 수 없습니다."),
 
     // 409
     DATA_INTEGRITY_VIOLATION(HttpStatus.CONFLICT, "D409", "필드가 올바르지 않습니다."),
     EMAIL_DUPLICATION(HttpStatus.CONFLICT, "E409", "이미 존재하는 이메일입니다."),
-    STORE_CONVERSION_NOT_ALLOWED(HttpStatus.CONFLICT, "SC409", "일반 회원만 가게를 등록할 수 있습니다."),
+    STORE_CONVERSION_NOT_ALLOWED(HttpStatus.CONFLICT, "SC409", "관리자 계정은 가게를 등록할 수 없습니다."),
+    STORE_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "SM409", "가게는 5개까지 등록할 수 있습니다."),
     BUSINESS_NO_DUPLICATION(HttpStatus.CONFLICT, "B409", "이미 등록된 사업자등록번호입니다."),
     LEAFLET_ACTION_NOT_ALLOWED(HttpStatus.CONFLICT, "L409", "지금 상태에서는 할 수 없는 작업입니다."),
     STORE_NOT_ACTIVE(HttpStatus.CONFLICT, "SA409", "이용이 정지된 가게입니다. 고객센터로 문의해주세요."),
     REVIEW_ALREADY_HANDLED(HttpStatus.CONFLICT, "RH409", "이미 처리된 심사입니다."),
     REVIEW_PERIOD_EXPIRED(HttpStatus.CONFLICT, "RPE409", "끝나는 날짜가 지난 전단은 승인할 수 없습니다. 반려해주세요."),
     STORE_STATUS_UNCHANGED(HttpStatus.CONFLICT, "SU409", "이미 그 상태인 가게입니다."),
+    ISSUE_ALREADY_REPORTED(HttpStatus.CONFLICT, "IR409", "이미 알려주셨어요."),
+    ISSUE_ALREADY_HANDLED(HttpStatus.CONFLICT, "IH409", "이미 처리된 신고입니다."),
+    SUGGESTION_ALREADY_CHANGED(HttpStatus.CONFLICT, "SG409", "이미 상태가 바뀐 추천입니다."),
+    CATEGORY_CODE_DUPLICATE(HttpStatus.CONFLICT, "CD409", "이미 있는 업종 코드입니다."),
+
+    // 429
+    SUGGESTION_DAILY_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "SL429", "오늘은 더 추천할 수 없습니다. 내일 다시 시도해주세요."),
 
     // 500 ERROR
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "I500", "알 수 없는 오류가 발생하였습니다."),

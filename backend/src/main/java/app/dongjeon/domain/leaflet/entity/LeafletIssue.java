@@ -69,4 +69,11 @@ public class LeafletIssue {
         this.detail = detail;
         this.status = LeafletIssueStatus.RECEIVED;
     }
+
+    public void handle(LeafletIssueStatus status, Integer adminId, LocalDateTime now, String memo) {
+        this.status = status;
+        this.handledBy = adminId;
+        this.handledAt = now;
+        this.handleMemo = memo;
+    }
 }

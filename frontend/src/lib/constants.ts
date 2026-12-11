@@ -14,7 +14,11 @@ export const ROUTES = {
   ownerStoreNew: "/owner/store/new",
   admin: "/admin",
   adminReviews: "/admin/reviews",
+  adminIssues: "/admin/issues",
+  adminSuggestions: "/admin/suggestions",
   adminStores: "/admin/stores",
+  adminRegions: "/admin/regions",
+  adminCategories: "/admin/categories",
 } as const;
 
 export const leafletDetailPath = (id: number): string => `/leaflets/${id}`;

@@ -1,7 +1,5 @@
 package app.dongjeon.domain.leaflet.service;
 
-import app.dongjeon.common.exception.ApiException;
-import app.dongjeon.common.exception.ErrorType;
 import app.dongjeon.domain.leaflet.dto.LeafletCardResponse;
 import app.dongjeon.domain.leaflet.dto.LeafletImageResponse;
 import app.dongjeon.domain.leaflet.dto.SavedLeafletResponse;
@@ -23,8 +21,6 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
-import java.util.regex.Pattern;
 
 // 트랜잭션 밖에서 기기 ID 를 검증하고, 같은 사용자·전단의 동시 저장으로 생기는 유니크 키 위반은 이미 저장됨으로 본다.
 @Service
@@ -32,9 +28,6 @@ import java.util.regex.Pattern;
 public class LeafletSaveService {
 
     private static final String SAVE_UNIQUE_KEY = "uq_leaflet_saves_user_leaflet";
-    // UUID.fromString 은 "1-1-1-1-1" 같은 축약형도 받아서 형식을 직접 검사한다.
-    private static final Pattern UUID_FORMAT =
-            Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
     private final LeafletSaveWriter leafletSaveWriter;
     private final LeafletSaveRepository saveRepository;
@@ -42,7 +35,7 @@ public class LeafletSaveService {
     private final Clock clock;
 
     public void saveLeaflet(Integer userId, Integer leafletId, String deviceId) {
-        String normalizedDeviceId = normalizeDeviceId(deviceId);
+        String normalizedDeviceId = DeviceIds.normalize(deviceId);
         try {
             leafletSaveWriter.saveLeaflet(userId, leafletId, normalizedDeviceId);
         } catch (DataIntegrityViolationException e) {
@@ -53,7 +46,7 @@ public class LeafletSaveService {
     }
 
     public void unsaveLeaflet(Integer userId, Integer leafletId, String deviceId) {
-        leafletSaveWriter.unsaveLeaflet(userId, leafletId, normalizeDeviceId(deviceId));
+        leafletSaveWriter.unsaveLeaflet(userId, leafletId, DeviceIds.normalize(deviceId));
     }
 
     @Transactional(readOnly = true)
@@ -78,13 +71,6 @@ public class LeafletSaveService {
     // LeafletRepository 의 findVisibleByRegionCode·findVisibleById 와 같은 규칙이라 함께 바꾼다.
     private boolean isOperating(Store store) {
         return store.getStatus() == StoreStatus.ACTIVE && store.getDeletedAt() == null;
-    }
-
-    private String normalizeDeviceId(String deviceId) {
-        if (deviceId == null || !UUID_FORMAT.matcher(deviceId).matches()) {
-            throw new ApiException(ErrorType.INVALID_REQUEST);
-        }
-        return UUID.fromString(deviceId).toString();
     }
 
     private Map<Integer, String> findCoverUrls(List<Integer> leafletIds) {

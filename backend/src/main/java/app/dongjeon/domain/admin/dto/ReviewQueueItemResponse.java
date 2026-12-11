@@ -23,6 +23,8 @@ public record ReviewQueueItemResponse(
         // 그 가게에서 승인된 적 있는 전단이 없음
         boolean firstLeaflet,
         // 게시 중 수정으로 다시 들어온 건
-        boolean reReview
+        boolean reReview,
+        // 이 전단에 받음 상태로 남은 신고(오래된 순). 심사하며 함께 판단한다.
+        List<IssueResponse> issues
 ) {
 }

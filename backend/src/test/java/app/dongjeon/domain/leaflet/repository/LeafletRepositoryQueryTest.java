@@ -49,4 +49,55 @@ class LeafletRepositoryQueryTest {
             assertThat(modifying.flushAutomatically()).isTrue();
         }
     }
+
+    @Test
+    void findEndedById_onlyApprovedPastEndWithActiveStore() {
+        // 신고·사장님이 내린 전단(HIDDEN), 지운 전단, 정지 가게는 마감 안내로 드러내지 않는다.
+        String jpql = queryOf("findEndedById").value();
+
+        assertThat(jpql).contains("LeafletStatus.APPROVED").contains("l.endAt < :now").contains("l.deletedAt is null")
+                .contains("StoreStatus.ACTIVE").contains("s.deletedAt is null");
+    }
+
+    @Test
+    void findVisibleByStoreId_matchesVisibleRule() {
+        String visible = queryOf("findVisibleById").value();
+        String byStore = queryOf("findVisibleByStoreId").value();
+
+        assertThat(byStore).contains("s.id = :storeId").contains("order by l.endAt asc, l.id desc");
+        for (String rule : new String[]{"LeafletStatus.APPROVED", "l.startAt <= :now and l.endAt >= :now",
+                "l.deletedAt is null", "StoreStatus.ACTIVE", "s.deletedAt is null"}) {
+            assertThat(visible).contains(rule);
+            assertThat(byStore).contains(rule);
+        }
+    }
+
+    @Test
+    void countVisibleByRegionCodes_matchesVisibleRule() {
+        String byRegion = queryOf("countVisibleByRegionCodes").value();
+
+        assertThat(byRegion).contains("join l.regionCodes rc").contains("rc in :regionCodes").contains("group by rc");
+        for (String rule : new String[]{"LeafletStatus.APPROVED", "l.startAt <= :now and l.endAt >= :now",
+                "l.deletedAt is null", "StoreStatus.ACTIVE", "s.deletedAt is null"}) {
+            assertThat(byRegion).contains(rule);
+        }
+    }
+
+    @Test
+    void countVisibleQueries_matchVisibleRule() {
+        for (String name : new String[]{"countVisible", "countVisibleByCategory"}) {
+            String jpql = queryOf(name).value();
+            for (String rule : new String[]{"LeafletStatus.APPROVED", "l.startAt <= :now and l.endAt >= :now",
+                    "l.deletedAt is null", "StoreStatus.ACTIVE", "s.deletedAt is null"}) {
+                assertThat(jpql).as(name).contains(rule);
+            }
+        }
+    }
+
+    @Test
+    void findByIdAndStoreForUpdate_filtersByChosenStore() {
+        // 같은 사장님의 다른 가게 전단도 고른 가게 기준으로는 없는 전단이다.
+        assertThat(queryOf("findByIdAndStoreForUpdate").value())
+                .contains("l.store.id = :storeId").contains("l.deletedAt is null");
+    }
 }

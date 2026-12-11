@@ -39,4 +39,17 @@ public class Category extends BaseEntity {
         this.sortOrder = sortOrder != null ? sortOrder : 0;
         this.active = true;
     }
+
+    // 코드는 화면 색과 필터 주소가 참조해 바꾸지 않는다.
+    public void changeName(String name) {
+        this.name = name;
+    }
+
+    public void changeActive(boolean active) {
+        this.active = active;
+    }
+
+    public void changeSortOrder(int sortOrder) {
+        this.sortOrder = sortOrder;
+    }
 }

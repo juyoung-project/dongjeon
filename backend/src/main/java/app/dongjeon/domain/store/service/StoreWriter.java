@@ -20,6 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class StoreWriter {
 
+    // 결제가 없는 동안 회원당 가게 수 상한. 지운 가게는 세지 않는다.
+    public static final int MAX_STORES_PER_USER = 5;
+
     private final UserRepository userRepository;
     private final StoreRepository storeRepository;
     private final RegionRepository regionRepository;
@@ -53,13 +56,16 @@ public class StoreWriter {
                 .latitude(location.coordinate().latitude())
                 .longitude(location.coordinate().longitude())
                 .build());
-        user.changeRole(UserRole.MERCHANT);
+        if (user.getRole() == UserRole.USER) {
+            user.changeRole(UserRole.MERCHANT);
+        }
         return store.getId();
     }
 
     @Transactional
-    public void updateStore(Integer userId, StoreUpdateRequest request, GeocodedAddress locationOrNull) {
-        Store store = storeRepository.findByUserIdForUpdate(userId)
+    public void updateStore(Integer userId, Integer storeId, StoreUpdateRequest request,
+                            GeocodedAddress locationOrNull) {
+        Store store = storeRepository.findOwnedByIdForUpdate(storeId, userId)
                 .orElseThrow(() -> new ApiException(ErrorType.STORE_NOT_FOUND));
         store.update(request.name(), request.phone(), request.businessHours(), request.zipCode(),
                 request.roadAddress(), request.jibunAddress(), request.addressDetail(),
@@ -74,8 +80,12 @@ public class StoreWriter {
     }
 
     private void checkStoreCreatable(User user, String businessNo) {
-        if (user.getRole() != UserRole.USER) {
+        if (user.getRole() == UserRole.ADMIN) {
             throw new ApiException(ErrorType.STORE_CONVERSION_NOT_ALLOWED);
+        }
+        // createStore 는 회원 행을 잠근 뒤 세므로 같은 회원의 동시 등록도 상한을 넘지 않는다.
+        if (storeRepository.countByUser_IdAndDeletedAtIsNull(user.getId()) >= MAX_STORES_PER_USER) {
+            throw new ApiException(ErrorType.STORE_LIMIT_EXCEEDED);
         }
         if (storeRepository.existsByBusinessNo(businessNo)) {
             throw new ApiException(ErrorType.BUSINESS_NO_DUPLICATION);

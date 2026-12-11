@@ -36,8 +36,8 @@ public class StoreStatsService {
     private final Clock clock;
 
     @Transactional(readOnly = true)
-    public WeeklyStatsResponse getMyWeeklyStats(Integer userId) {
-        Store store = storeRepository.findByUser_Id(userId)
+    public WeeklyStatsResponse getMyWeeklyStats(Integer userId, Integer storeId) {
+        Store store = storeRepository.findByIdAndUser_IdAndDeletedAtIsNull(storeId, userId)
                 .orElseThrow(() -> new ApiException(ErrorType.STORE_NOT_FOUND));
 
         LocalDate today = LocalDate.now(clock);

@@ -16,8 +16,11 @@ interface KakaoPostcode {
   open(): void;
 }
 
+// 우편번호 서비스와 지도 SDK 가 같은 window.kakao 를 쓴다. 지도 쪽은 kakao-maps.d.ts 가 더한다.
+interface KakaoNamespace {
+  Postcode?: new (options: KakaoPostcodeOptions) => KakaoPostcode;
+}
+
 interface Window {
-  kakao?: {
-    Postcode?: new (options: KakaoPostcodeOptions) => KakaoPostcode;
-  };
+  kakao?: KakaoNamespace;
 }

@@ -13,6 +13,7 @@ import app.dongjeon.domain.admin.repository.AdminAuditLogRepository;
 import app.dongjeon.domain.leaflet.entity.LeafletPhase;
 import app.dongjeon.domain.leaflet.repository.LeafletRepository;
 import app.dongjeon.domain.store.dto.StoreResponse;
+import app.dongjeon.domain.store.dto.StoreSummaryResponse;
 import app.dongjeon.domain.store.entity.Store;
 import app.dongjeon.domain.store.entity.StoreStatus;
 import app.dongjeon.domain.store.repository.StoreRepository;
@@ -74,7 +75,11 @@ public class AdminStoreService {
                 owner.getPhone(), store.getCreatedAt(), counts,
                 suspendLog.map(auditLogWriter::readReason).orElse(null),
                 suspendLog.map(AdminAuditLog::getCreatedAt).orElse(null),
-                suspendLog.map(AdminAuditLog::getAdminId).orElse(null));
+                suspendLog.map(AdminAuditLog::getAdminId).orElse(null),
+                storeRepository.findAllByUser_IdAndDeletedAtIsNullOrderByIdAsc(owner.getId()).stream()
+                        .filter(other -> !other.getId().equals(storeId))
+                        .map(StoreSummaryResponse::from)
+                        .toList());
     }
 
     @Transactional

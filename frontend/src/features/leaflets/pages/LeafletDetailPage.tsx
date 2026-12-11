@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { Heart, Link2, MapPin, Navigation, Phone } from "lucide-react";
+import { Heart, Link2, MapPin, Navigation, Phone, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { UserLayout } from "@/components/layout/UserLayout";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorAlert } from "@/components/common/ErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DueSticker } from "@/features/leaflets/components/DueSticker";
+import { LeafletCard } from "@/features/leaflets/components/LeafletCard";
+import { IssueReportDialog } from "@/features/leaflets/components/IssueReportDialog";
 import { categoryStyle } from "@/features/leaflets/categoryStyle";
 import {
+  getCategoryList,
+  getEndedLeaflet,
   getLeaflet,
   recordLeafletEvent,
   saveLeaflet,
@@ -16,14 +20,20 @@ import {
 } from "@/features/leaflets/api";
 import { daysLeft, dueLabel, periodLabel } from "@/features/leaflets/format";
 import { kakaoDirectionsUrl, kakaoMapUrl } from "@/features/leaflets/kakaoMap";
+import { shareLeaflet } from "@/features/leaflets/share";
 import type {
+  Category,
+  EndedLeaflet,
   LeafletDetail,
   LeafletDetailLocationState,
+  LeafletEventSource,
   LeafletEventType,
 } from "@/features/leaflets/types";
+import { DEFAULT_REGION, regionLabel } from "@/features/region/regions";
+import { useRegionStore } from "@/features/region/useRegionStore";
 import { isApiError } from "@/api/errors";
 import { useIsAuthenticated } from "@/hooks/useAuth";
-import { ROUTES } from "@/lib/constants";
+import { ROUTES, leafletDetailPath } from "@/lib/constants";
 import { toFileUrl } from "@/lib/fileUrl";
 import { cn } from "@/lib/utils";
 
@@ -146,11 +156,14 @@ function LeafletDetailView({ leafletId }: { leafletId: number }) {
   const isAuthenticated = useIsAuthenticated();
   // 주소로 바로 열면 state 가 없다.
   const entry = location.state as LeafletDetailLocationState | null;
+  const fromShare = new URLSearchParams(location.search).get("from") === "share";
+  const source: LeafletEventSource | null = entry?.source ?? (fromShare ? "SHARE_LINK" : null);
 
   const [leaflet, setLeaflet] = useState<LeafletDetail | null>(null);
   const [notFound, setNotFound] = useState(!Number.isInteger(leafletId) || leafletId <= 0);
   const [error, setError] = useState<string | null>(null);
   const [popping, setPopping] = useState(false);
+  const [issueOpen, setIssueOpen] = useState(false);
   const viewRecorded = useRef(false);
   const saving = useRef(false);
 
@@ -167,7 +180,7 @@ function LeafletDetailView({ leafletId }: { leafletId: number }) {
           void recordLeafletEvent({
             leafletId: row.id,
             eventType: "VIEW",
-            source: entry?.source ?? null,
+            source,
             distanceM: row.distanceM ?? entry?.distanceM ?? null,
           });
         }
@@ -180,21 +193,10 @@ function LeafletDetailView({ leafletId }: { leafletId: number }) {
     return () => {
       ignore = true;
     };
-  }, [leafletId, notFound, entry]);
+  }, [leafletId, notFound, entry, source]);
 
   if (notFound) {
-    return (
-      <UserLayout>
-        <EmptyState
-          title="게시가 끝났거나 없는 전단이에요"
-          action={
-            <Link to={ROUTES.home} className="font-bold text-primary underline">
-              홈으로 가기
-            </Link>
-          }
-        />
-      </UserLayout>
-    );
+    return <EndedLeafletView leafletId={leafletId} />;
   }
   if (error) {
     return (
@@ -216,7 +218,7 @@ function LeafletDetailView({ leafletId }: { leafletId: number }) {
     void recordLeafletEvent({
       leafletId: leaflet.id,
       eventType,
-      source: entry?.source ?? null,
+      source,
       distanceM,
     });
 
@@ -232,6 +234,10 @@ function LeafletDetailView({ leafletId }: { leafletId: number }) {
     );
 
   // 요청이 끝나기 전에는 다시 누르지 못하게 해 저장·취소 요청이 엇갈리지 않게 한다.
+  const share = async () => {
+    if (await shareLeaflet(leaflet.id, leaflet.title)) record("SHARE");
+  };
+
   const toggleSave = async () => {
     if (!isAuthenticated) {
       toast("저장하려면 로그인해 주세요.");
@@ -287,6 +293,20 @@ function LeafletDetailView({ leafletId }: { leafletId: number }) {
     >
       {heart}
       {leaflet.saveCount > 0 ? leaflet.saveCount : "저장"}
+    </button>
+  );
+  const shareButton = (className: string) => (
+    <button
+      type="button"
+      onClick={() => void share()}
+      aria-label="공유"
+      className={cn(
+        "flex shrink-0 cursor-pointer flex-col items-center justify-center rounded-xl text-[11px] font-medium text-muted-foreground",
+        className,
+      )}
+    >
+      <Share2 className="size-6 text-foreground" aria-hidden />
+      공유
     </button>
   );
   const callButton = leaflet.storePhone && (
@@ -346,6 +366,7 @@ function LeafletDetailView({ leafletId }: { leafletId: number }) {
 
           <div className="mt-6 hidden gap-2 md:flex">
             {saveButton("size-14 border hover:bg-muted")}
+            {shareButton("size-14 border hover:bg-muted")}
             {callButton}
             {directionsButton}
           </div>
@@ -407,14 +428,135 @@ function LeafletDetailView({ leafletId }: { leafletId: number }) {
               </button>
             )}
           </section>
+          <button
+            type="button"
+            onClick={() => setIssueOpen(true)}
+            className="mt-6 min-h-11 cursor-pointer self-start text-sm text-muted-foreground underline underline-offset-4"
+          >
+            잘못된 정보 알리기
+          </button>
+          <IssueReportDialog leafletId={leaflet.id} open={issueOpen} onOpenChange={setIssueOpen} />
         </div>
       </div>
 
       {/* 좁은 화면은 저장·전화·길찾기를 화면 아래에 붙여 어디까지 내려 읽어도 바로 누를 수 있게 한다. */}
       <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t bg-background px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
         {saveButton("w-14")}
+        {shareButton("w-14")}
         {callButton}
         {directionsButton}
+      </div>
+    </UserLayout>
+  );
+}
+
+// 처음 기본 동네 그대로면 동네를 고른 적이 없는 것으로 본다.
+function useHasChosenRegion(): boolean {
+  return useRegionStore(
+    (state) => state.regions.length !== 1 || state.regions[0].code !== DEFAULT_REGION.code,
+  );
+}
+
+// 상세가 404 일 때. 기간이 끝난 전단이면 같은 가게의 게시 중 전단과 가게 동네로 이어 주고, 그 밖은 일반 안내만 둔다.
+function EndedLeafletView({ leafletId }: { leafletId: number }) {
+  const navigate = useNavigate();
+  const setRegions = useRegionStore((state) => state.setRegions);
+  const hasChosenRegion = useHasChosenRegion();
+  // undefined: 확인 중, null: 마감 전단이 아님
+  const validId = Number.isInteger(leafletId) && leafletId > 0;
+  const [ended, setEnded] = useState<EndedLeaflet | null | undefined>(validId ? undefined : null);
+  const [categories, setCategories] = useState<Category[]>([]);
+
+  useEffect(() => {
+    if (!validId) return;
+    let ignore = false;
+    getEndedLeaflet(leafletId)
+      .then((data) => {
+        if (ignore) return;
+        setEnded(data);
+        // 사진 없는 카드의 업종 이름용이라 불러오지 못하면 이름 없이 둔다.
+        if (data.storeLeaflets.length > 0) {
+          getCategoryList()
+            .then((rows) => {
+              if (!ignore) setCategories(rows);
+            })
+            .catch(() => undefined);
+        }
+      })
+      .catch(() => {
+        if (!ignore) setEnded(null);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [leafletId, validId]);
+
+  if (ended === undefined) return <DetailSkeleton />;
+  if (ended === null) {
+    return (
+      <UserLayout>
+        <EmptyState
+          title="게시가 끝났거나 없는 전단이에요"
+          action={
+            <Link to={ROUTES.home} className="font-bold text-primary underline">
+              홈으로 가기
+            </Link>
+          }
+        />
+      </UserLayout>
+    );
+  }
+
+  const region = ended.region;
+  const openRegion = () => {
+    if (!region) return;
+    setRegions([region]);
+    navigate(ROUTES.home);
+  };
+
+  return (
+    <UserLayout>
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1">
+          <span className="text-sm text-muted-foreground">마감된 전단</span>
+          <h1 className="text-[22px] font-bold break-keep md:text-[26px]">{ended.storeName}</h1>
+        </div>
+
+        {ended.storeLeaflets.length > 0 ? (
+          <section className="flex flex-col gap-3">
+            <h2 className="text-[17px] font-bold">이 가게의 다른 전단</h2>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 md:grid-cols-4 md:gap-x-5">
+              {ended.storeLeaflets.map((card) => (
+                <LeafletCard
+                  key={card.id}
+                  leaflet={card}
+                  category={categories.find((category) => category.code === card.categoryCode)}
+                  onOpen={(item) => navigate(leafletDetailPath(item.id))}
+                />
+              ))}
+            </div>
+          </section>
+        ) : (
+          <p className="text-[15px] text-muted-foreground">이 가게에 게시 중인 전단이 없습니다.</p>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          {region && !hasChosenRegion && (
+            <button
+              type="button"
+              onClick={openRegion}
+              className="min-h-11 cursor-pointer rounded-full bg-brand px-5 text-[15px] font-bold text-foreground hover:bg-brand/85"
+            >
+              {regionLabel(region)} 전단 보기
+            </button>
+          )}
+          <Link
+            to={ROUTES.home}
+            className="flex min-h-11 items-center rounded-full border px-5 text-[15px] font-medium hover:bg-muted"
+          >
+            홈으로 가기
+          </Link>
+        </div>
       </div>
     </UserLayout>
   );

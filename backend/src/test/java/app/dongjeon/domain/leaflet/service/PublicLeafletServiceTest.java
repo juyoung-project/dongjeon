@@ -3,6 +3,7 @@ package app.dongjeon.domain.leaflet.service;
 import app.dongjeon.common.exception.ApiException;
 import app.dongjeon.common.exception.ErrorType;
 import app.dongjeon.domain.category.entity.Category;
+import app.dongjeon.domain.leaflet.dto.EndedLeafletResponse;
 import app.dongjeon.domain.leaflet.dto.LeafletCardResponse;
 import app.dongjeon.domain.leaflet.dto.LeafletDetailResponse;
 import app.dongjeon.domain.leaflet.dto.LeafletSort;
@@ -11,6 +12,8 @@ import app.dongjeon.domain.leaflet.entity.LeafletAttachment;
 import app.dongjeon.domain.leaflet.repository.LeafletAttachmentRepository;
 import app.dongjeon.domain.leaflet.repository.LeafletRepository;
 import app.dongjeon.domain.leaflet.repository.LeafletSaveRepository;
+import app.dongjeon.domain.region.entity.Region;
+import app.dongjeon.domain.region.repository.RegionRepository;
 import app.dongjeon.domain.store.entity.Store;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -46,6 +50,7 @@ class PublicLeafletServiceTest {
     private LeafletRepository leafletRepository;
     private LeafletAttachmentRepository attachmentRepository;
     private LeafletSaveRepository saveRepository;
+    private RegionRepository regionRepository;
     private PublicLeafletService service;
 
     @BeforeEach
@@ -54,7 +59,9 @@ class PublicLeafletServiceTest {
         attachmentRepository = mock(LeafletAttachmentRepository.class);
         saveRepository = mock(LeafletSaveRepository.class);
         Clock clock = Clock.fixed(NOW.atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
-        service = new PublicLeafletService(leafletRepository, attachmentRepository, saveRepository, clock);
+        regionRepository = mock(RegionRepository.class);
+        service = new PublicLeafletService(leafletRepository, attachmentRepository, saveRepository, regionRepository,
+                clock);
     }
 
     private Leaflet leaflet(int id, String title, LocalDateTime endAt, String storeName, String categoryCode,
@@ -128,6 +135,33 @@ class PublicLeafletServiceTest {
         stubList(leaflet(1, "a", NOW.plusDays(1), "s", "CAFE", "카페", STORE_LAT + 0.0111, STORE_LNG));
 
         assertThat(list(null, null, LeafletSort.DUE, STORE_LAT, STORE_LNG).get(0).distanceM()).isEqualTo(1230);
+    }
+
+    @Test
+    void getLeafletList_cardCarriesStoreIdAndCoordinate() {
+        Leaflet leaflet = leaflet(1, "a", NOW.plusDays(1));
+        ReflectionTestUtils.setField(leaflet.getStore(), "id", 31);
+        stubList(leaflet);
+
+        LeafletCardResponse card = list(null, null, LeafletSort.DUE, null, null).get(0);
+
+        // 지도 보기가 같은 가게 전단을 핀 하나로 묶고 가게 위치에 찍는다.
+        assertThat(card.storeId()).isEqualTo(31);
+        assertThat(card.latitude()).isEqualByComparingTo(BigDecimal.valueOf(STORE_LAT));
+        assertThat(card.longitude()).isEqualByComparingTo(BigDecimal.valueOf(STORE_LNG));
+    }
+
+    @Test
+    void getLeafletList_storeWithoutCoordinate_nullCoordinate() {
+        Leaflet leaflet = leaflet(1, "a", NOW.plusDays(1));
+        ReflectionTestUtils.setField(leaflet.getStore(), "latitude", null);
+        ReflectionTestUtils.setField(leaflet.getStore(), "longitude", null);
+        stubList(leaflet);
+
+        LeafletCardResponse card = list(null, null, LeafletSort.DUE, null, null).get(0);
+
+        assertThat(card.latitude()).isNull();
+        assertThat(card.longitude()).isNull();
     }
 
     @Test
@@ -253,6 +287,69 @@ class PublicLeafletServiceTest {
         assertThat(detail.distanceM()).isZero();
         assertThat(detail.saved()).isTrue();
         assertThat(detail.latitude()).isEqualByComparingTo(BigDecimal.valueOf(STORE_LAT));
+    }
+
+    private Leaflet endedLeaflet() {
+        Leaflet ended = leaflet(1, "지난 행사", NOW.minusDays(1), "둔산마트", "MART", "마트", STORE_LAT, STORE_LNG);
+        ReflectionTestUtils.setField(ended.getStore(), "id", 30);
+        ReflectionTestUtils.setField(ended.getStore(), "regionCode", REGION);
+        when(leafletRepository.findEndedById(eq(1), eq(NOW))).thenReturn(Optional.of(ended));
+        return ended;
+    }
+
+    @Test
+    void getEndedLeaflet_returnsStoreRegionAndLiveLeaflets() {
+        endedLeaflet();
+        Leaflet live = leaflet(2, "이번 주 행사", NOW.plusDays(2));
+        when(leafletRepository.findVisibleByStoreId(30, NOW)).thenReturn(List.of(live));
+        when(attachmentRepository.findAllByLeaflet_IdInAndDeletedAtIsNullOrderBySortOrderAsc(List.of(2)))
+                .thenReturn(List.of(attachment(live, "leaflets/2/a.jpg")));
+        when(regionRepository.findAllByCodeInAndActiveTrueAndDeletedAtIsNull(List.of(REGION))).thenReturn(List.of(
+                Region.builder().code(REGION).sido("대전광역시").sigungu("서구").dong("둔산동").build()));
+
+        EndedLeafletResponse result = service.getEndedLeaflet(1);
+
+        assertThat(result.storeName()).isEqualTo("둔산마트");
+        assertThat(result.region().dong()).isEqualTo("둔산동");
+        assertThat(result.storeLeaflets()).extracting(LeafletCardResponse::id).containsExactly(2);
+        assertThat(result.storeLeaflets().get(0).coverImageUrl()).isNotNull();
+        assertThat(result.storeLeaflets().get(0).saved()).isFalse();
+    }
+
+    @Test
+    void getEndedLeaflet_limitsLiveLeaflets() {
+        endedLeaflet();
+        List<Leaflet> many = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            many.add(leaflet(100 + i, "행사" + i, NOW.plusDays(i + 1)));
+        }
+        when(leafletRepository.findVisibleByStoreId(30, NOW)).thenReturn(many);
+        when(attachmentRepository.findAllByLeaflet_IdInAndDeletedAtIsNullOrderBySortOrderAsc(anyCollection()))
+                .thenReturn(List.of());
+
+        assertThat(service.getEndedLeaflet(1).storeLeaflets()).hasSize(PublicLeafletService.MAX_ENDED_STORE_LEAFLETS);
+    }
+
+    @Test
+    void getEndedLeaflet_inactiveRegion_nullRegion() {
+        endedLeaflet();
+        when(leafletRepository.findVisibleByStoreId(30, NOW)).thenReturn(List.of());
+        when(regionRepository.findAllByCodeInAndActiveTrueAndDeletedAtIsNull(List.of(REGION)))
+                .thenReturn(Collections.emptyList());
+
+        EndedLeafletResponse result = service.getEndedLeaflet(1);
+
+        assertThat(result.region()).isNull();
+        assertThat(result.storeLeaflets()).isEmpty();
+    }
+
+    @Test
+    void getEndedLeaflet_hiddenOrMissing_notFound() {
+        when(leafletRepository.findEndedById(eq(9), any())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getEndedLeaflet(9))
+                .isInstanceOf(ApiException.class)
+                .extracting("errorType").isEqualTo(ErrorType.LEAFLET_NOT_FOUND);
     }
 
     private LeafletAttachment attachment(Leaflet leaflet, String path) {

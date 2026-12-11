@@ -3,6 +3,7 @@ package app.dongjeon.domain.leaflet.service;
 import app.dongjeon.common.exception.ApiException;
 import app.dongjeon.common.exception.ErrorType;
 import app.dongjeon.common.geo.GeoDistance;
+import app.dongjeon.domain.leaflet.dto.EndedLeafletResponse;
 import app.dongjeon.domain.leaflet.dto.LeafletCardResponse;
 import app.dongjeon.domain.leaflet.dto.LeafletDetailResponse;
 import app.dongjeon.domain.leaflet.dto.LeafletImageResponse;
@@ -12,6 +13,8 @@ import app.dongjeon.domain.leaflet.entity.LeafletAttachment;
 import app.dongjeon.domain.leaflet.repository.LeafletAttachmentRepository;
 import app.dongjeon.domain.leaflet.repository.LeafletRepository;
 import app.dongjeon.domain.leaflet.repository.LeafletSaveRepository;
+import app.dongjeon.domain.region.dto.RegionResponse;
+import app.dongjeon.domain.region.repository.RegionRepository;
 import app.dongjeon.domain.store.entity.Store;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -35,10 +38,13 @@ public class PublicLeafletService {
 
     static final int MAX_LIST_SIZE = 100;
     static final int MAX_KEYWORD_LENGTH = 30;
+    // 마감 안내 화면에 이어 보여 줄 같은 가게 전단 수
+    static final int MAX_ENDED_STORE_LEAFLETS = 10;
 
     private final LeafletRepository leafletRepository;
     private final LeafletAttachmentRepository attachmentRepository;
     private final LeafletSaveRepository saveRepository;
+    private final RegionRepository regionRepository;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -68,6 +74,26 @@ public class PublicLeafletService {
         return candidates.stream()
                 .map(c -> toCard(c, coverUrls.get(c.leaflet().getId()), savedIds.contains(c.leaflet().getId())))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public EndedLeafletResponse getEndedLeaflet(Integer leafletId) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        Leaflet leaflet = leafletRepository.findEndedById(leafletId, now)
+                .orElseThrow(() -> new ApiException(ErrorType.LEAFLET_NOT_FOUND));
+        Store store = leaflet.getStore();
+        RegionResponse region = regionRepository
+                .findAllByCodeInAndActiveTrueAndDeletedAtIsNull(List.of(store.getRegionCode())).stream()
+                .findFirst().map(RegionResponse::from).orElse(null);
+
+        List<Leaflet> live = leafletRepository.findVisibleByStoreId(store.getId(), now).stream()
+                .limit(MAX_ENDED_STORE_LEAFLETS)
+                .toList();
+        Map<Integer, String> coverUrls = live.isEmpty() ? Map.of() : findCoverUrls(live.stream().map(Leaflet::getId).toList());
+        List<LeafletCardResponse> cards = live.stream()
+                .map(l -> LeafletCardResponse.of(l, coverUrls.get(l.getId()), null, false))
+                .toList();
+        return new EndedLeafletResponse(store.getName(), region, cards);
     }
 
     @Transactional(readOnly = true)

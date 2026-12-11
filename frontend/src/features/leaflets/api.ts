@@ -2,6 +2,8 @@ import { client, unwrap } from "@/api/client";
 import { getDeviceId } from "@/lib/deviceId";
 import type {
   Category,
+  EndedLeaflet,
+  IssueCreateRequest,
   LeafletCardItem,
   LeafletDetail,
   LeafletEventSource,
@@ -56,6 +58,11 @@ export async function getLeafletList(
   );
 }
 
+// 기간이 끝난 승인 전단일 때만 응답하고, 그 밖은 404 다.
+export function getEndedLeaflet(leafletId: number): Promise<EndedLeaflet> {
+  return unwrap(client.get(`/leaflets/${leafletId}/ended`));
+}
+
 export async function getLeaflet(
   leafletId: number,
   position: Coordinates | null,
@@ -94,4 +101,13 @@ export async function unsaveLeaflet(leafletId: number): Promise<void> {
 
 export async function getSavedLeafletList(): Promise<SavedLeaflet[]> {
   return unwrap(client.get("/users/me/saved-leaflets"));
+}
+
+// 로그인 없이도 알릴 수 있다. 같은 기기는 한 전단에 한 번만 받는다(409).
+export async function createIssue(leafletId: number, request: IssueCreateRequest): Promise<void> {
+  await unwrap(
+    client.post(`/leaflets/${leafletId}/issues`, request, {
+      headers: { "X-Device-Id": getDeviceId() },
+    }),
+  );
 }

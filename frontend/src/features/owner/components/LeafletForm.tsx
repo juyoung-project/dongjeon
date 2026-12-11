@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ErrorAlert } from "@/components/common/ErrorAlert";
 import { isApiError } from "@/api/errors";
 import type { Category } from "@/features/leaflets/types";
-import { LeafletThumb } from "@/features/leaflets/components/LeafletThumb";
+import { LeafletCard } from "@/features/leaflets/components/LeafletCard";
 import { LeafletImagePicker } from "@/features/owner/components/LeafletImagePicker";
 import { RegionPicker } from "@/features/owner/components/RegionPicker";
 import { MAX_LEAFLET_REGIONS, imageSrc, type PickedImage } from "@/features/owner/leafletInput";
@@ -109,13 +109,13 @@ function toFormValues(
       linkUrl: initial.linkUrl ?? "",
       startDate: initial.startDate,
       endDate: initial.endDate,
-      // 서비스 지역에서 빠진 동네는 빼서 그대로 저장할 수 있게 한다.
+      // 오픈 동네에서 빠진 동은 빼서 그대로 저장할 수 있게 한다.
       regionCodes: initial.regionCodes.filter((code) =>
         regions.some((region) => region.code === code),
       ),
     };
   }
-  // 새 전단은 가게 동네가 서비스 지역일 때 그 동네를 먼저 골라 둔다.
+  // 새 전단은 가게 동네가 오픈 동네일 때 그 동네를 먼저 골라 둔다.
   const storeRegion = regions.find((region) => region.code === store?.regionCode);
   return {
     title: "",
@@ -225,9 +225,9 @@ export function LeafletForm({
       }
     });
 
-  const [title, summary, categoryId] = useWatch({
+  const [title, summary, categoryId, startDate, endDate] = useWatch({
     control,
-    name: ["title", "summary", "categoryId"],
+    name: ["title", "summary", "categoryId", "startDate", "endDate"],
   });
   const categoryOf = categories.find((category) => category.id === categoryId);
   const cover = images[0];
@@ -389,30 +389,34 @@ export function LeafletForm({
             </label>
           </div>
 
-          <div className="flex flex-col gap-5 md:flex-row md:flex-wrap md:items-center md:justify-between">
-            <div className="flex items-center gap-3 rounded-[14px] border px-3.5 py-3">
-              {cover ? (
-                <img
-                  src={imageSrc(cover)}
-                  alt="대표 사진"
-                  className="size-[52px] shrink-0 rounded-[10px] bg-[#FFF3C4] object-cover"
-                />
-              ) : (
-                <LeafletThumb
-                  categoryCode={categoryOf?.code ?? ""}
-                  summary={summary || "혜택 한 줄"}
-                  className="size-[52px] rounded-[10px] p-1.5 text-xs"
-                />
-              )}
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-xs text-muted-foreground">이웃에게 이렇게 보여요</span>
-                <span className="truncate text-[15px] font-bold">{title || "혜택 제목"}</span>
-                <span className="flex gap-x-2 text-[13px] text-secondary-foreground">
-                  <span>{store?.name}</span>
-                  {categoryOf && <span>{categoryOf.name}</span>}
-                </span>
-              </div>
+          <div className="flex flex-col gap-2">
+            <span className="text-[13px] text-muted-foreground">이웃에게 이렇게 보여요</span>
+            <div className="w-[200px]">
+              <LeafletCard
+                // 사진을 바꾸면 이전 사진의 읽기 실패 표시를 지운다.
+                key={cover ? imageSrc(cover) : "none"}
+                leaflet={{
+                  id: 0,
+                  storeId: store?.id ?? 0,
+                  categoryCode: categoryOf?.code ?? "",
+                  title: title || "혜택 제목",
+                  summary: summary || "혜택 한 줄",
+                  storeName: store?.name ?? "",
+                  startAt: startDate,
+                  endAt: endDate,
+                  coverImageUrl: null,
+                  distanceM: null,
+                  saved: false,
+                  latitude: null,
+                  longitude: null,
+                }}
+                category={categoryOf}
+                coverSrc={cover ? imageSrc(cover) : undefined}
+              />
             </div>
+          </div>
+
+          <div className="flex flex-col gap-5 md:flex-row md:flex-wrap md:items-center md:justify-end">
             <div className="flex flex-col gap-2 md:flex-row md:gap-2.5">
               <Button
                 type="button"

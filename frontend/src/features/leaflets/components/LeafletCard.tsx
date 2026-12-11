@@ -11,9 +11,12 @@ import { cn } from "@/lib/utils";
 interface LeafletCardProps {
   leaflet: LeafletCardItem;
   category: Category | undefined;
-  onToggleSave: (leaflet: LeafletCardItem) => void;
-  // 카드 본문을 누르면 상세로 간다.
-  onOpen: (leaflet: LeafletCardItem) => void;
+  // 없으면 저장 버튼을 그리지 않는다(작성 화면 미리보기).
+  onToggleSave?: (leaflet: LeafletCardItem) => void;
+  // 카드 본문을 누르면 상세로 간다. 없으면 누를 수 없는 카드가 된다.
+  onOpen?: (leaflet: LeafletCardItem) => void;
+  // 완성된 사진 주소. 아직 올리지 않은 사진(blob:)처럼 /files 경로가 아닌 것을 보여 줄 때 쓴다.
+  coverSrc?: string;
   // 열 수 없는 카드(게시가 끝난 저장 전단). 사진 위에 상태를 덮고 본문을 눌러도 열리지 않는다.
   statusLabel?: string;
   // 가로로 넘기는 줄에서는 폭을 고정한다.
@@ -28,6 +31,7 @@ export function LeafletCard({
   category,
   onToggleSave,
   onOpen,
+  coverSrc,
   statusLabel,
   layout = "grid",
 }: LeafletCardProps) {
@@ -36,7 +40,9 @@ export function LeafletCard({
   const [coverFailed, setCoverFailed] = useState(false);
   // 저장할 때만 하트가 튀어 오르게, 누른 뒤에 켠다.
   const [popping, setPopping] = useState(false);
-  const showCover = leaflet.coverImageUrl !== null && !coverFailed;
+  const coverUrl =
+    coverSrc ?? (leaflet.coverImageUrl !== null ? toFileUrl(leaflet.coverImageUrl) : null);
+  const showCover = coverUrl !== null && !coverFailed;
 
   return (
     <article className={cn("group relative flex flex-col gap-2.5", layout === "rail" && railWidth)}>
@@ -49,7 +55,7 @@ export function LeafletCard({
       >
         {showCover ? (
           <img
-            src={toFileUrl(leaflet.coverImageUrl as string)}
+            src={coverUrl}
             alt=""
             loading="lazy"
             onError={() => setCoverFailed(true)}
@@ -74,33 +80,37 @@ export function LeafletCard({
         )}
         {/* 누르는 동안 사진을 살짝 어둡게 해 눌렸다는 것을 보여 준다. */}
         <span className="pointer-events-none absolute inset-0 bg-foreground opacity-0 transition-opacity group-active:opacity-[0.08] md:group-hover:opacity-[0.04]" />
-        {!inactive && <DueSticker endAt={leaflet.endAt} className="absolute top-2 left-2" />}
+        {!inactive && leaflet.endAt && (
+          <DueSticker endAt={leaflet.endAt} className="absolute top-2 left-2" />
+        )}
         {inactive && (
           <span className="absolute inset-0 flex items-center justify-center bg-foreground/55 text-[15px] font-bold text-white">
             {statusLabel}
           </span>
         )}
-        <button
-          type="button"
-          onClick={() => {
-            if (!leaflet.saved) setPopping(true);
-            onToggleSave(leaflet);
-          }}
-          onAnimationEnd={() => setPopping(false)}
-          aria-label={leaflet.saved ? "저장 취소" : "저장"}
-          aria-pressed={leaflet.saved}
-          className="absolute right-1 bottom-1 z-10 flex size-11 cursor-pointer items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
-        >
-          <Heart
-            className={cn(
-              "size-6 drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]",
-              leaflet.saved ? "fill-point text-point" : "fill-black/10 text-white",
-              popping && "motion-safe:animate-heart-pop",
-            )}
-            strokeWidth={2}
-            aria-hidden
-          />
-        </button>
+        {onToggleSave && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!leaflet.saved) setPopping(true);
+              onToggleSave(leaflet);
+            }}
+            onAnimationEnd={() => setPopping(false)}
+            aria-label={leaflet.saved ? "저장 취소" : "저장"}
+            aria-pressed={leaflet.saved}
+            className="absolute right-1 bottom-1 z-10 flex size-11 cursor-pointer items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+          >
+            <Heart
+              className={cn(
+                "size-6 drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]",
+                leaflet.saved ? "fill-point text-point" : "fill-black/10 text-white",
+                popping && "motion-safe:animate-heart-pop",
+              )}
+              strokeWidth={2}
+              aria-hidden
+            />
+          </button>
+        )}
       </div>
 
       <div className={cn("flex min-w-0 flex-col gap-0.5", inactive && "opacity-60")}>
@@ -111,12 +121,12 @@ export function LeafletCard({
         </p>
         <p className="mt-1 flex flex-wrap gap-x-2 text-[13px] text-muted-foreground">
           {leaflet.distanceM !== null && <span>{walkLabel(leaflet.distanceM)}</span>}
-          <span>{monthDay(leaflet.endAt)}까지</span>
+          {leaflet.endAt && <span>{monthDay(leaflet.endAt)}까지</span>}
         </p>
       </div>
 
       {/* 카드 전체를 덮는 링크 역할. 저장 버튼은 z-10 으로 위에 둔다. */}
-      {!inactive && (
+      {!inactive && onOpen && (
         <button
           type="button"
           onClick={() => onOpen(leaflet)}

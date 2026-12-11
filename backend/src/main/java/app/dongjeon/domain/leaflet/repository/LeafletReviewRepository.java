@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -15,6 +16,9 @@ import java.util.Optional;
 public interface LeafletReviewRepository extends JpaRepository<LeafletReview, Integer> {
 
     List<LeafletReview> findAllByLeaflet_IdInOrderByIdDesc(Collection<Integer> leafletIds);
+
+    List<LeafletReview> findAllByStatusInAndReviewedAtGreaterThanEqual(Collection<LeafletReviewStatus> statuses,
+                                                                       LocalDateTime from);
 
     Optional<LeafletReview> findFirstByLeaflet_IdAndStatusOrderByIdDesc(Integer leafletId, LeafletReviewStatus status);
 

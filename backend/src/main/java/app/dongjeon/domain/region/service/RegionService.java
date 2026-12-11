@@ -21,4 +21,12 @@ public class RegionService {
                 .map(RegionResponse::from)
                 .toList();
     }
+
+    @Transactional(readOnly = true)
+    public List<RegionResponse> getOpenRegionList() {
+        return regionRepository.findAllByOpenTrueAndActiveTrueAndDeletedAtIsNullOrderBySidoAscSigunguAscDongAsc()
+                .stream()
+                .map(RegionResponse::from)
+                .toList();
+    }
 }

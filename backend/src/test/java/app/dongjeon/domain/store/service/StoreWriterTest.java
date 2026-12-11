@@ -33,6 +33,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class StoreWriterTest {
 
+    private static final Integer STORE_ID = 12;
+
     private static final GeocodedAddress COORD = new GeocodedAddress(
             new Coordinate(new BigDecimal("36.35"), new BigDecimal("127.34")), "3020011100");
 
@@ -85,13 +87,47 @@ class StoreWriterTest {
     }
 
     @Test
-    void createStore_reloadsUserWithLock_rejectsNonUser() {
-        when(userRepository.findByIdForUpdate(1)).thenReturn(Optional.of(user(UserRole.MERCHANT)));
+    void createStore_reloadsUserWithLock_rejectsAdmin() {
+        when(userRepository.findByIdForUpdate(1)).thenReturn(Optional.of(user(UserRole.ADMIN)));
 
         assertThatThrownBy(() -> storeWriter.createStore(1, createRequest(), COORD))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.STORE_CONVERSION_NOT_ALLOWED);
         verify(storeRepository, never()).save(any());
+    }
+
+    @Test
+    void createStore_merchant_addsStoreKeepsRole() {
+        User merchant = user(UserRole.MERCHANT);
+        when(userRepository.findByIdForUpdate(1)).thenReturn(Optional.of(merchant));
+        when(storeRepository.countByUser_IdAndDeletedAtIsNull(1)).thenReturn(4L);
+        when(storeRepository.save(any(Store.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        storeWriter.createStore(1, createRequest(), COORD);
+
+        verify(storeRepository).save(any(Store.class));
+        assertThat(merchant.getRole()).isEqualTo(UserRole.MERCHANT);
+    }
+
+    @Test
+    void createStore_limitReached_rejected() {
+        when(userRepository.findByIdForUpdate(1)).thenReturn(Optional.of(user(UserRole.MERCHANT)));
+        when(storeRepository.countByUser_IdAndDeletedAtIsNull(1)).thenReturn((long) StoreWriter.MAX_STORES_PER_USER);
+
+        assertThatThrownBy(() -> storeWriter.createStore(1, createRequest(), COORD))
+                .isInstanceOf(ApiException.class)
+                .extracting("errorType").isEqualTo(ErrorType.STORE_LIMIT_EXCEEDED);
+        verify(storeRepository, never()).save(any());
+    }
+
+    @Test
+    void validateStoreCreatable_limitReached_rejected() {
+        when(userRepository.findById(1)).thenReturn(Optional.of(user(UserRole.MERCHANT)));
+        when(storeRepository.countByUser_IdAndDeletedAtIsNull(1)).thenReturn(5L);
+
+        assertThatThrownBy(() -> storeWriter.validateStoreCreatable(1, "1234567890"))
+                .isInstanceOf(ApiException.class)
+                .extracting("errorType").isEqualTo(ErrorType.STORE_LIMIT_EXCEEDED);
     }
 
     @Test
@@ -152,27 +188,27 @@ class StoreWriterTest {
     @Test
     void updateStore_appliesRequestAndLocation() {
         Store store = Store.builder().businessNo("1234567890").roadAddress("대전 유성구 봉명로 1").build();
-        when(storeRepository.findByUserIdForUpdate(1)).thenReturn(Optional.of(store));
+        when(storeRepository.findOwnedByIdForUpdate(STORE_ID, 1)).thenReturn(Optional.of(store));
         when(regionRepository.existsById("3020011100")).thenReturn(true);
 
-        storeWriter.updateStore(1, new StoreUpdateRequest("새 헬스", "0421234567", null, "34111",
+        storeWriter.updateStore(1, STORE_ID, new StoreUpdateRequest("새 헬스", "0421234567", null, "34111",
                 "대전 유성구 대학로 99", null, "2층"), COORD);
 
         assertThat(store.getName()).isEqualTo("새 헬스");
         assertThat(store.getRoadAddress()).isEqualTo("대전 유성구 대학로 99");
         assertThat(store.getLatitude()).isEqualByComparingTo("36.35");
         assertThat(store.getRegionCode()).isEqualTo("3020011100");
-        verify(storeRepository).findByUserIdForUpdate(1);
-        verify(storeRepository, never()).findByUser_Id(1);
+        verify(storeRepository).findOwnedByIdForUpdate(STORE_ID, 1);
+        verify(storeRepository, never()).findByIdAndUser_IdAndDeletedAtIsNull(STORE_ID, 1);
     }
 
     @Test
     void updateStore_unknownRegionCode_keepsCoordinateSavesNullRegion() {
         Store store = Store.builder().regionCode("3020011100").build();
-        when(storeRepository.findByUserIdForUpdate(1)).thenReturn(Optional.of(store));
+        when(storeRepository.findOwnedByIdForUpdate(STORE_ID, 1)).thenReturn(Optional.of(store));
         when(regionRepository.existsById("3020011100")).thenReturn(false);
 
-        storeWriter.updateStore(1, new StoreUpdateRequest("새 헬스", "0421234567", null, "34111",
+        storeWriter.updateStore(1, STORE_ID, new StoreUpdateRequest("새 헬스", "0421234567", null, "34111",
                 "대전 유성구 대학로 99", null, "2층"), COORD);
 
         assertThat(store.getRegionCode()).isNull();
@@ -181,9 +217,9 @@ class StoreWriterTest {
 
     @Test
     void updateStore_noStore_notFound() {
-        when(storeRepository.findByUserIdForUpdate(1)).thenReturn(Optional.empty());
+        when(storeRepository.findOwnedByIdForUpdate(STORE_ID, 1)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> storeWriter.updateStore(1, new StoreUpdateRequest("새 헬스", "0421234567", null,
+        assertThatThrownBy(() -> storeWriter.updateStore(1, STORE_ID, new StoreUpdateRequest("새 헬스", "0421234567", null,
                 "34111", "대전 유성구 대학로 99", null, null), null))
                 .isInstanceOf(ApiException.class)
                 .extracting("errorType").isEqualTo(ErrorType.STORE_NOT_FOUND);
@@ -196,6 +232,7 @@ class StoreWriterTest {
 
     private User user(UserRole role) {
         User user = User.builder().email("a@example.com").name("김사장").build();
+        ReflectionTestUtils.setField(user, "id", 1);
         user.changeRole(role);
         return user;
     }
